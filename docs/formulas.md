@@ -70,3 +70,45 @@ All statement amounts in the sample data are in **USD millions**. The sample sha
 - **Return on invested capital (ROIC)** = NOPAT / average invested capital.
 
 Negative growth, margins, EPS, ROE, ROIC, and free cash flow remain numeric negative results when their inputs make the metric meaningful. N/M is used when a denominator is zero or unsuitable; it is also used for ROIC when pre-tax income is zero or negative or when the tax rate is outside 0% to 100%. N/A means needed prior-year data is missing.
+
+## Discounted cash flow (DCF)
+
+The sample DCF is valued at the end of FY 2025 and forecasts FY 2026 through FY 2030. Forecast amounts are USD millions. Rates are entered as percentages in the form and converted to decimal rates for calculations. Calculations use full JavaScript number precision; rounding is for display only.
+
+### Forecast unlevered free cash flow
+
+- **Forecast revenue** = prior-year revenue × (1 + revenue growth).
+- **Operating income** = revenue × operating margin.
+- **NOPAT** = operating income × (1 - tax rate).
+- **D&A add-back** = revenue × D&A as a percent of revenue.
+- **Working capital investment** = revenue × working capital investment as a percent of revenue.
+- **Cash effect of working capital** = -working capital investment. A positive investment is a cash use.
+- **Capital expenditures** = revenue × capex as a percent of revenue.
+- **Unlevered free cash flow (UFCF)** = NOPAT + D&A add-back + cash effect of working capital - capital expenditures.
+
+UFCF is calculated independently in the DCF model; it does not use the free cash flow shown in the financial ratios table.
+
+### WACC and present value
+
+- **Cost of equity** = risk-free rate + beta × equity risk premium.
+- **After-tax cost of debt** = cost of debt × (1 - tax rate).
+- **Market value of equity** = FY 2025 sample share price × FY 2025 diluted shares outstanding. USD per share × millions of shares gives USD millions.
+- **Equity weight** = market value of equity / (market value of equity + market value of debt).
+- **Debt weight** = market value of debt / (market value of equity + market value of debt).
+- **WACC** = cost of equity × equity weight + after-tax cost of debt × debt weight.
+- **Discount factor for year t** = 1 / (1 + WACC)^t. Each forecast cash flow is treated as received at that fiscal year-end: FY 2026 is t=1, through FY 2030 at t=5.
+- **Present value of forecast cash flow** = UFCF × discount factor.
+
+Market value of debt is an editable illustrative assumption used only for WACC weights. The default is based on FY 2025 balance-sheet debt as a proxy. The enterprise-to-equity bridge separately uses FY 2025 balance-sheet debt.
+
+### Terminal value and share value
+
+- **Terminal value at FY 2030** = FY 2030 UFCF × (1 + terminal growth) / (WACC - terminal growth). Terminal growth must be less than WACC.
+- **Present value of terminal value** = terminal value × FY 2030 discount factor.
+- **Enterprise value** = sum of the five present values of forecast UFCF + present value of terminal value.
+- **Terminal value share of enterprise value** = present value of terminal value / enterprise value.
+- **Equity value** = enterprise value - FY 2025 balance-sheet debt + FY 2025 cash.
+- **Implied share price** = equity value / FY 2025 diluted shares outstanding.
+- **Upside or downside** = implied share price / FY 2025 sample share price - 1.
+
+The 5 × 5 sensitivity table changes WACC and terminal growth independently by -1%, -0.5%, 0%, +0.5%, and +1% from their base assumptions. A cell is N/M when its terminal growth is greater than or equal to its WACC.

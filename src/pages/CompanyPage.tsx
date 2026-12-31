@@ -1,4 +1,5 @@
 import { Link, useLoaderData } from 'react-router'
+import { DcfCalculator } from '../components/DcfCalculator'
 import { FinancialRatiosTable } from '../components/FinancialRatiosTable'
 import { FinancialStatementTabs } from '../components/FinancialStatementTabs'
 import { calculateFinancialRatios } from '../lib/financialRatios'
@@ -233,6 +234,7 @@ export function CompanyPage() {
           <FinancialStatementTabs fiscalYears={fiscalYears} tabs={tabs} />
         </section>
         <FinancialRatiosTable ratios={financialRatios} />
+        <DcfCalculator company={company} />
       </div>
     </main>
   )

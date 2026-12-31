@@ -8,8 +8,8 @@
 - [x] Build a sample company profile page with routed statement tabs and a data-loading function.
 - [x] Show five years of income statements, balance sheets, and cash flow statements.
 - [x] Add company financial ratios with hand-checked calculation tests.
+- [x] Add an illustrative five-year DCF calculator with WACC, terminal value, and sensitivity analysis.
 - [ ] Add company search.
-- [ ] Add a DCF valuation with WACC, terminal value, and a sensitivity table.
 - [ ] Deploy the app to Vercel.
 
 ## Later
