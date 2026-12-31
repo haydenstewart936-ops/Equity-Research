@@ -51,3 +51,22 @@ All statement amounts in the sample data are in **USD millions**. The sample sha
 - **Working capital** tracks selected short-term operating assets and liabilities. Their changes affect cash even when they do not immediately change net income.
 - **Retained earnings** are accumulated profits kept in the company after dividends.
 - **Debt** is borrowed money owed to lenders. Short-term debt is listed in current liabilities; long-term debt is listed separately.
+
+## Financial ratios
+
+- **Revenue growth** = current-year revenue / prior-year revenue - 1. FY 2021 is N/A because the sample has no FY 2020 income statement. A nonpositive prior-year revenue denominator is N/M.
+- **Gross margin** = gross profit / revenue.
+- **Operating margin** = operating income / revenue.
+- **Net margin** = net income / revenue. A loss with positive revenue produces a negative margin; it is not N/M.
+- **Diluted EPS** = net income in USD millions / diluted shares outstanding in millions of shares. The result is USD per share. A loss produces negative EPS.
+- **Free cash flow** = net cash from operating activities + capital expenditures. Capital expenditures are stored as a negative cash outflow, and free cash flow is in USD millions.
+- **Debt-to-equity** = (short-term debt + long-term debt) / total shareholders' equity.
+- **Average equity** = (prior-year total shareholders' equity + current-year total shareholders' equity) / 2. FY 2021 uses the FY 2020 opening balance sheet.
+- **Return on equity (ROE)** = net income / average equity.
+- **Invested capital** = short-term debt + long-term debt + total shareholders' equity - cash and cash equivalents.
+- **Average invested capital** = (prior-year invested capital + current-year invested capital) / 2. FY 2021 uses the FY 2020 opening balance sheet.
+- **Tax rate for ROIC** = -income tax expense / income before taxes. The minus sign converts the stored negative tax expense into a positive tax rate.
+- **Net operating profit after tax (NOPAT)** = operating income × (1 - tax rate).
+- **Return on invested capital (ROIC)** = NOPAT / average invested capital.
+
+Negative growth, margins, EPS, ROE, ROIC, and free cash flow remain numeric negative results when their inputs make the metric meaningful. N/M is used when a denominator is zero or unsuitable; it is also used for ROIC when pre-tax income is zero or negative or when the tax rate is outside 0% to 100%. N/A means needed prior-year data is missing.

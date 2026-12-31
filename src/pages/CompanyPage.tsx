@@ -1,5 +1,7 @@
 import { Link, useLoaderData } from 'react-router'
+import { FinancialRatiosTable } from '../components/FinancialRatiosTable'
 import { FinancialStatementTabs } from '../components/FinancialStatementTabs'
+import { calculateFinancialRatios } from '../lib/financialRatios'
 import {
   formatSharePriceUsd,
   formatSharesInMillions,
@@ -38,6 +40,7 @@ export function CompanyPage() {
   const years = company.annualFinancials
   const latestYear = years[years.length - 1]
   const fiscalYears = years.map((year) => year.fiscalYearLabel)
+  const financialRatios = calculateFinancialRatios(company)
 
   const tabs = [
     {
@@ -229,6 +232,7 @@ export function CompanyPage() {
           <h2 className="mb-4 text-xl font-semibold">Financial statements</h2>
           <FinancialStatementTabs fiscalYears={fiscalYears} tabs={tabs} />
         </section>
+        <FinancialRatiosTable ratios={financialRatios} />
       </div>
     </main>
   )

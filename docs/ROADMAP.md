@@ -7,7 +7,8 @@
 - [x] Add hand-checked tests for statement subtotals and links between the income statement, balance sheet, and cash flow statement.
 - [x] Build a sample company profile page with routed statement tabs and a data-loading function.
 - [x] Show five years of income statements, balance sheets, and cash flow statements.
-- [ ] Add company search and financial ratios.
+- [x] Add company financial ratios with hand-checked calculation tests.
+- [ ] Add company search.
 - [ ] Add a DCF valuation with WACC, terminal value, and a sensitivity table.
 - [ ] Deploy the app to Vercel.
 
