@@ -44,7 +44,9 @@ function queryOptions(url: URL):
   | { valid: false }
   | { valid: true; form?: SecResearchFilingForm; limit: number } {
   for (const key of url.searchParams.keys()) {
-    if (key !== 'form' && key !== 'limit') return { valid: false }
+    if (key !== 'ticker' && key !== 'form' && key !== 'limit') {
+      return { valid: false }
+    }
   }
 
   const formValues = url.searchParams.getAll('form')
