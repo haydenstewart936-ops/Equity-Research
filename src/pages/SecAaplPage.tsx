@@ -7,6 +7,7 @@ import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import { SecStatementTable } from '../components/SecStatementTable'
 import { ResearchNotesDrawer } from '../components/ResearchNotesDrawer'
 import { WatchlistButton } from '../components/WatchlistButton'
+import { loadDefaultDisplayUnit } from '../data/userPreferences'
 import {
   fetchAaplIncomeStatement,
   SecFetchError,
@@ -202,7 +203,9 @@ function toFailureState(error: unknown): Exclude<
 
 export function SecAaplPage() {
   const [activeTab, setActiveTab] = useState<PageTabId>('income')
-  const [unit, setUnit] = useState<SecDisplayUnit>('billions')
+  const [unit, setUnit] = useState<SecDisplayUnit>(() =>
+    loadDefaultDisplayUnit(),
+  )
   const [notesOpen, setNotesOpen] = useState(false)
   const [incomeState, setIncomeState] = useState<
     LoadState<SecAaplIncomeStatementResponse>

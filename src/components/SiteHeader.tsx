@@ -5,7 +5,7 @@ import { normalizeSecRouteTicker } from '../data/secMultiCompany'
 const NAV_LINKS = [
   { to: '/', label: 'Home', end: true },
   { to: '/compare', label: 'Compare', end: false },
-  { to: '/sec/AAPL', label: 'Apple', end: false },
+  { to: '/settings', label: 'Settings', end: false },
 ] as const
 
 export function SiteHeader() {
