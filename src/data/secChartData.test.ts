@@ -36,6 +36,7 @@ function makeBalanceSheetYear(
     totalCurrentAssets: bsVal(173_857_000_000),
     noncurrentMarketableSecurities: bsVal(80_213_000_000),
     propertyPlantAndEquipment: bsVal(50_000_000_000),
+    noncurrentIntangibleAssets: bsVal(null),
     otherNoncurrentAssets: bsVal(null),
     totalNoncurrentAssets: bsVal(230_691_000_000),
     totalAssets: bsVal(404_548_000_000),

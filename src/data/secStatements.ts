@@ -11,6 +11,7 @@ import {
   type SecDisplayUnit,
   type SecFilingLink,
 } from './secIncomeStatement'
+import { sortRecentYears, sumOrNull } from './secShared'
 import type {
   SecAaplBalanceSheetResponse,
   SecAaplCashFlowStatementResponse,
@@ -480,25 +481,6 @@ function formatSecMultiple(value: number | null | undefined): string {
   const isNegative = value < 0 && numericDisplay > 0
 
   return isNegative ? `-${formattedNumber}x` : `${formattedNumber}x`
-}
-
-function sumOrNull(
-  values: ReadonlyArray<number | null | undefined>,
-): number | null {
-  let total = 0
-  for (const value of values) {
-    if (value === null || value === undefined || !Number.isFinite(value)) {
-      return null
-    }
-    total += value
-  }
-  return total
-}
-
-function sortRecentYears<T extends { periodEnd: string }>(years: T[]): T[] {
-  return [...years]
-    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
-    .slice(-5)
 }
 
 // These snapshot metrics can be unified into src/lib/ + docs/formulas.md

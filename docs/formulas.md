@@ -114,3 +114,18 @@ Illustrative DCF defaults are specific to each sample-company ticker. Reset rest
 - **Upside or downside** = implied share price / FY 2025 sample share price - 1.
 
 The 5 × 5 sensitivity table changes WACC and terminal growth independently by -1%, -0.5%, 0%, +0.5%, and +1% from their base assumptions. A cell is N/M when its terminal growth is greater than or equal to its WACC.
+
+## SEC EDGAR derived metrics
+
+The `/sec/AAPL` page reads real SEC Company Facts XBRL data in exact USD. The display toggle converts amounts to **USD billions** (2 decimals, e.g., `$391.04B`) or **USD millions** (up to 2 decimals, e.g., `$391,035M`). Negative values and cash outflows are shown in parentheses.
+
+Missing values (`null`) are never coerced to zero. Any metric with a missing input displays **Unavailable**. Any ratio whose denominator is zero or negative displays **Not meaningful**.
+
+- **YoY revenue growth** = (current-year revenue − prior-year revenue) / prior-year revenue. The first displayed fiscal year has no prior year in the 5-year window, so it displays **Unavailable**.
+- **Operating margin** = operating income / revenue. Measures core operating profit per dollar of sales before interest and income taxes.
+- **Net profit margin** = net income / revenue. Measures bottom-line profit per dollar of sales after all expenses, interest, and income taxes. A net loss with positive revenue produces a negative percentage (for example, `-5.0%`), not **Not meaningful**.
+- **Current ratio** = total current assets / total current liabilities. Formatted as a multiple with two decimal places (for example, `1.02x`). Measures short-term liquidity.
+- **Total debt** = commercial paper + current term debt + noncurrent term debt.
+- **Net cash / (net debt)** = (cash and cash equivalents + current marketable securities + noncurrent marketable securities) − total debt. Positive values indicate net cash; negative values (in parentheses) indicate net debt.
+- **Free cash flow (FCF)** = net cash from operating activities + property, plant, and equipment purchases (CapEx).
+  - *Sign note:* Because the SEC Cash Flow API already stores `propertyPlantAndEquipmentPurchases` as a **negative** cash outflow (for example, `-$9,041M` in Apple FY 2026), the formula **adds** rather than subtracts: `$145,097M + (-$9,041M) = $136,056M`. Subtracting a negative outflow would double-count CapEx in the wrong direction.
