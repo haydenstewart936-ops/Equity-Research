@@ -40,10 +40,12 @@ function FeedStatusNotice({
   state,
   onRetry,
   compact = false,
+  unavailableMessage = 'Live company search and featured companies still work normally.',
 }: {
   state: Exclude<RecentFilingsFeedState, { status: 'success' }>
   onRetry: () => void
   compact?: boolean
+  unavailableMessage?: string
 }) {
   if (state.status === 'loading') {
     return (
@@ -86,12 +88,11 @@ function FeedStatusNotice({
     >
       <p className="font-medium text-ink">
         {state.httpStatus === 404
-          ? 'Recent filings feed is not available yet'
-          : 'Recent filings feed is temporarily unavailable'}
+          ? 'Filings feed is not available yet'
+          : 'Filings feed is temporarily unavailable'}
       </p>
       <p className="mt-0.5">
-        {state.message} Live company search and featured companies still work
-        normally.
+        {state.message} {unavailableMessage}
       </p>
       <button
         className="mt-2 rounded-md border border-rule-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-olive hover:text-olive"
@@ -108,10 +109,18 @@ export function RecentFilingsTable({
   state,
   filings,
   onRetry,
+  title = 'Recent SEC filings',
+  subtitle = 'Latest Form 8-K, 10-Q, and 10-K filings directly from sec.gov',
+  emptyMessage = 'No recent 8-K, 10-Q, or 10-K filings returned yet.',
+  unavailableMessage,
 }: {
   state: RecentFilingsFeedState
   filings: SecRecentFiling[]
   onRetry: () => void
+  title?: string
+  subtitle?: string
+  emptyMessage?: string
+  unavailableMessage?: string
 }) {
   const [activeFilter, setActiveFilter] = useState<SecFilingFilterTab>('ALL')
 
@@ -131,11 +140,9 @@ export function RecentFilingsTable({
             className="text-lg font-semibold text-ink"
             id="recent-filings-heading"
           >
-            Recent SEC filings
+            {title}
           </h2>
-          <p className="text-xs text-ink-muted">
-            Latest Form 8-K, 10-Q, and 10-K filings directly from sec.gov
-          </p>
+          <p className="text-xs text-ink-muted">{subtitle}</p>
         </div>
         <div
           aria-label="Filter recent SEC filings by form type"
@@ -165,14 +172,18 @@ export function RecentFilingsTable({
       </div>
 
       {state.status !== 'success' ? (
-        <FeedStatusNotice onRetry={onRetry} state={state} />
+        <FeedStatusNotice
+          onRetry={onRetry}
+          state={state}
+          unavailableMessage={unavailableMessage}
+        />
       ) : filteredFilings.length === 0 ? (
         <p
           className="mt-3 rounded-md border border-dashed border-rule-strong bg-surface-subtle px-3 py-4 text-xs text-ink-muted"
           role="status"
         >
           {activeFilter === 'ALL'
-            ? 'No recent 8-K, 10-Q, or 10-K filings returned yet.'
+            ? emptyMessage
             : `No ${activeFilter} filings in the current feed.`}
         </p>
       ) : (
@@ -254,10 +265,14 @@ export function InsiderFilingsPanel({
   state,
   filings,
   onRetry,
+  unavailableMessage,
+  emptyMessage = 'No Form 4 disclosures in the current feed.',
 }: {
   state: RecentFilingsFeedState
   filings: SecRecentFiling[]
   onRetry: () => void
+  unavailableMessage?: string
+  emptyMessage?: string
 }) {
   return (
     <section
@@ -279,13 +294,18 @@ export function InsiderFilingsPanel({
       </p>
 
       {state.status !== 'success' ? (
-        <FeedStatusNotice compact onRetry={onRetry} state={state} />
+        <FeedStatusNotice
+          compact
+          onRetry={onRetry}
+          state={state}
+          unavailableMessage={unavailableMessage}
+        />
       ) : filings.length === 0 ? (
         <p
           className="mt-3 rounded-md border border-dashed border-rule-strong bg-surface-subtle px-3 py-4 text-xs text-ink-muted"
           role="status"
         >
-          No Form 4 disclosures in the current feed.
+          {emptyMessage}
         </p>
       ) : (
         <ul className="mt-3 space-y-2">

@@ -1,3 +1,4 @@
+import { normalizeTicker } from '../lib/secTickerLookup'
 import {
   formatSecDate,
   isNonEmptyString,
@@ -7,6 +8,11 @@ import {
   SecFetchError,
   type FetchSecOptions,
 } from './secIncomeStatement'
+
+export interface FetchCompanyFilingsOptions extends FetchSecOptions {
+  form?: string
+  limit?: number
+}
 
 export type SecFilingFilterTab = 'ALL' | '8-K' | '10-Q' | '10-K'
 
@@ -172,11 +178,12 @@ async function readErrorMessage(response: Response): Promise<string | null> {
   }
 }
 
-export async function fetchSecRecentFilings(
-  options: FetchSecOptions = {},
+async function fetchFilingsJson(
+  endpoint: string,
+  options: FetchSecOptions,
+  feedLabel: string,
 ): Promise<SecRecentFilingsResponse> {
   const fetchImpl = options.fetchImpl ?? fetch
-  const endpoint = '/api/sec/recent-filings'
   let response: Response
 
   try {
@@ -189,7 +196,7 @@ export async function fetchSecRecentFilings(
       throw error
     }
     throw new SecFetchError(
-      'Unable to reach the recent filings endpoint right now.',
+      `Unable to reach the ${feedLabel} endpoint right now.`,
       'network',
     )
   }
@@ -212,8 +219,8 @@ export async function fetchSecRecentFilings(
     throw new SecFetchError(
       serverMessage ??
         (response.status === 404
-          ? 'The recent filings feed is not available on this server yet.'
-          : `Unable to load recent SEC filings (HTTP ${response.status}).`),
+          ? `The ${feedLabel} feed is not available on this server yet.`
+          : `Unable to load ${feedLabel} (HTTP ${response.status}).`),
       'http',
       { status: response.status },
     )
@@ -224,7 +231,7 @@ export async function fetchSecRecentFilings(
     data = await response.json()
   } catch {
     throw new SecFetchError(
-      'Received an unexpected response instead of recent filings JSON.',
+      `Received an unexpected response instead of ${feedLabel} JSON.`,
       'invalid-response',
       { status: response.status },
     )
@@ -233,11 +240,46 @@ export async function fetchSecRecentFilings(
   const parsed = parseSecRecentFilingsResponse(data)
   if (!parsed) {
     throw new SecFetchError(
-      'The recent filings response did not match the expected format.',
+      `The ${feedLabel} response did not match the expected format.`,
       'invalid-response',
       { status: response.status },
     )
   }
 
   return parsed
+}
+
+export async function fetchSecRecentFilings(
+  options: FetchSecOptions = {},
+): Promise<SecRecentFilingsResponse> {
+  return fetchFilingsJson('/api/sec/recent-filings', options, 'recent filings')
+}
+
+export async function fetchCompanyFilings(
+  ticker: string,
+  options: FetchCompanyFilingsOptions = {},
+): Promise<SecRecentFilingsResponse> {
+  const normalized = normalizeTicker(ticker)
+  if (!normalized) {
+    throw new SecFetchError('Invalid ticker symbol.', 'http', { status: 400 })
+  }
+
+  const params = new URLSearchParams()
+  const trimmedForm = options.form?.trim()
+  if (trimmedForm) {
+    params.set('form', trimmedForm)
+  }
+  if (
+    options.limit !== undefined &&
+    Number.isInteger(options.limit) &&
+    options.limit > 0
+  ) {
+    params.set('limit', String(options.limit))
+  }
+
+  const query = params.toString()
+  const basePath = `/api/sec/${encodeURIComponent(normalized)}/filings`
+  const endpoint = query ? `${basePath}?${query}` : basePath
+
+  return fetchFilingsJson(endpoint, options, `${normalized} filings`)
 }
