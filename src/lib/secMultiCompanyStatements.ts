@@ -643,23 +643,29 @@ export function parseSecMultiCompanyValuationInputs(
     throw new Error('No annual SEC period is available for valuation inputs.')
   }
   const incomeYear = income.years.find((year) => year.periodEnd === periodEnd)
-  const selectedShares =
-    latestFiledCandidate(weightedAverageShares, periodEnd) ??
-    latestEntityShareCandidate(entityShares, periodEnd)
+  const selectedDilutedShares = latestFiledCandidate(
+    weightedAverageShares,
+    periodEnd,
+  )
   const dilutedShares =
-    selectedShares && isDurationCandidate(selectedShares)
+    selectedDilutedShares && isDurationCandidate(selectedDilutedShares)
       ? {
-          value: selectedShares.fact.val,
+          value: selectedDilutedShares.fact.val,
           unit: 'shares' as const,
-          source: durationSource(selectedShares, identity.cik),
+          source: durationSource(selectedDilutedShares, identity.cik),
         }
-      : selectedShares
-        ? {
-            value: selectedShares.fact.val,
-            unit: 'shares' as const,
-            source: instantSource(selectedShares, identity.cik),
-          }
-        : { value: null, unit: null, source: null }
+      : { value: null, unit: null, source: null }
+  const selectedSharesOutstanding = latestEntityShareCandidate(
+    entityShares,
+    periodEnd,
+  )
+  const sharesOutstanding = selectedSharesOutstanding
+    ? {
+        value: selectedSharesOutstanding.fact.val,
+        unit: 'shares' as const,
+        source: instantSource(selectedSharesOutstanding, identity.cik),
+      }
+    : { value: null, unit: null, source: null }
   const flow = (metric: CashFlowMetric) =>
     durationValueForPeriod(
       cashFlow[metric],
@@ -689,5 +695,6 @@ export function parseSecMultiCompanyValuationInputs(
     shortTermDebt: balanceValue('shortTermDebt'),
     longTermDebt: balanceValue('longTermDebt'),
     dilutedShares,
+    sharesOutstanding,
   }
 }

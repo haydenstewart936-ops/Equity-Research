@@ -33,7 +33,8 @@ These endpoints keep the existing `/api/aapl/*`, `/api/sec/search`, and `/api/se
 - Cash flow outflows are returned as negative values. `PaymentsToAcquirePropertyPlantAndEquipment`, `PaymentsOfDividends`, and `PaymentsForRepurchaseOfCommonStock` are multiplied by -1; a resulting negative zero is returned as `0`.
 - A missing fact remains `{ value: null, unit: null, source: null }`. The parser does not infer a missing balance sheet or cash flow fact from zero.
 - Valuation inputs combine the latest annual period's revenue, operating income, net income, operating cash flow, capital expenditures, depreciation and amortization, cash, short-term investments, and debt. Free cash flow can be calculated as operating cash flow plus the negative capital expenditures value.
-- `dilutedShares` uses the annual `WeightedAverageNumberOfDilutedSharesOutstanding` fact when available, otherwise `dei:EntityCommonStockSharesOutstanding`. The returned source tag distinguishes the fallback; DEI shares are point-in-time common shares, not a diluted weighted average.
+- `dilutedShares` uses only the annual `WeightedAverageNumberOfDilutedSharesOutstanding` fact for the selected period. It remains null when that fact is missing; DEI shares are never used as diluted shares.
+- `sharesOutstanding` separately reports `dei:EntityCommonStockSharesOutstanding` when its instant date is on or up to 90 days after the selected period end. Its source includes that actual date. This is a point-in-time common share count, not a diluted weighted average, and must not be used to calculate diluted EPS or a diluted per-share DCF value.
 
 The saved MSFT/WMT statements fixture used by parser and route tests is deterministic sample data, not a filing-checked source and not returned by the live endpoints.
 

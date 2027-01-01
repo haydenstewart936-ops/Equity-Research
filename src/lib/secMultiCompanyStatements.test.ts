@@ -279,13 +279,23 @@ describe('multi-company SEC statement parsers', () => {
         unit: 'shares',
         source: { tag: 'WeightedAverageNumberOfDilutedSharesOutstanding' },
       },
+      sharesOutstanding: {
+        value: 7_500_000_000,
+        unit: 'shares',
+        source: { tag: 'dei:EntityCommonStockSharesOutstanding' },
+      },
     })
-    expect(walmart?.dilutedShares).toMatchObject({
+    expect(walmart?.dilutedShares).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
+    expect(walmart?.sharesOutstanding).toMatchObject({
       value: 7_900_000_000,
       unit: 'shares',
       source: { tag: 'dei:EntityCommonStockSharesOutstanding' },
     })
-    expect(walmart?.dilutedShares.source).not.toHaveProperty('periodStart')
+    expect(walmart?.sharesOutstanding.source).not.toHaveProperty('periodStart')
   })
 
   it('keeps DCF dollar inputs on fiscal year-end when DEI shares use a later cover date', () => {
@@ -359,6 +369,11 @@ describe('multi-company SEC statement parsers', () => {
         source: { periodEnd: '2026-01-31' },
       },
       dilutedShares: {
+        value: null,
+        unit: null,
+        source: null,
+      },
+      sharesOutstanding: {
         value: 7_900_000_000,
         unit: 'shares',
         source: {

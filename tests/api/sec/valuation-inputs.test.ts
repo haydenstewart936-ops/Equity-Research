@@ -36,6 +36,31 @@ describe('GET /api/sec/:ticker/valuation-inputs', () => {
       revenue: { value: 300_000_000_000, unit: 'USD' },
       capitalExpenditures: { value: -30_000_000_000, unit: 'USD' },
       dilutedShares: { value: 7_400_000_000, unit: 'shares' },
+      sharesOutstanding: { value: null, unit: null, source: null },
+    })
+  })
+
+  it('keeps DEI shares outstanding separate from diluted shares', async () => {
+    vi.stubEnv('SEC_USER_AGENT', statementsTestUserAgent)
+    const handler = await importHandler(secStatementsFetch('WMT'))
+    const response = await handler.fetch(
+      new Request('http://localhost/api/sec/WMT/valuation-inputs'),
+    )
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.dilutedShares).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
+    expect(body.sharesOutstanding).toMatchObject({
+      value: 7_900_000_000,
+      unit: 'shares',
+      source: {
+        tag: 'dei:EntityCommonStockSharesOutstanding',
+        periodEnd: '2026-01-31',
+      },
     })
   })
 

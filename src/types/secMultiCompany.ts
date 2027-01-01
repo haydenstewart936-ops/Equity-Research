@@ -78,10 +78,16 @@ export interface SecMultiCompanyCashFlowResponse {
   years: SecMultiCompanyAnnualCashFlow[]
 }
 
-export interface SecMultiCompanyShareValue {
+export interface SecMultiCompanyDilutedSharesValue {
   value: number | null
   unit: 'shares' | null
-  source: SecMultiCompanySource | SecMultiCompanyInstantSource | null
+  source: SecMultiCompanySource | null
+}
+
+export interface SecMultiCompanySharesOutstandingValue {
+  value: number | null
+  unit: 'shares' | null
+  source: SecMultiCompanyInstantSource | null
 }
 
 export interface SecMultiCompanyValuationInputsResponse {
@@ -100,7 +106,8 @@ export interface SecMultiCompanyValuationInputsResponse {
   shortTermInvestments: SecMultiCompanyInstantValue
   shortTermDebt: SecMultiCompanyInstantValue
   longTermDebt: SecMultiCompanyInstantValue
-  dilutedShares: SecMultiCompanyShareValue
+  dilutedShares: SecMultiCompanyDilutedSharesValue
+  sharesOutstanding: SecMultiCompanySharesOutstandingValue
 }
 
 export interface SecMultiCompanyAnnualIncomeStatement {
