@@ -11,11 +11,11 @@
 - [x] Add an illustrative five-year DCF calculator with WACC, terminal value, and sensitivity analysis.
 - [x] Add company name/ticker search with a no-results state.
 - [x] Add two more fictional sample companies and run statement checks across all three.
-- [ ] Deploy the app to Vercel.
+- [x] Deploy the app to Vercel.
 
 ## Later
 
-- [ ] Load real company filings from SEC EDGAR through a server function.
+- [x] Add an AAPL-only SEC Company Facts income statement server function with saved-response tests (implementation is local; data review is pending before deployment).
 - [ ] Add stock prices and company comparisons.
 - [ ] Save research with Supabase.
 - [ ] Add AI analysis.
