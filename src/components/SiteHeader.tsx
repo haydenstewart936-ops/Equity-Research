@@ -31,7 +31,7 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-20 border-b border-rule bg-surface/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
           <Link
             className="inline-flex items-center gap-2 font-serif text-lg font-semibold tracking-tight text-ink hover:text-olive"

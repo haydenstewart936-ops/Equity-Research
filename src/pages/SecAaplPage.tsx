@@ -455,7 +455,7 @@ export function SecAaplPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
-      <div className="mx-auto max-w-6xl">
+      <div className="mx-auto max-w-7xl">
         <Link className="text-sm font-medium text-blue-700 hover:text-blue-800 hover:underline" to="/">
           ← Equity Research home
         </Link>
@@ -479,9 +479,12 @@ export function SecAaplPage() {
                 />
                 <button
                   aria-expanded={notesOpen}
-                  aria-haspopup="dialog"
-                  className="rounded-md border border-rule-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-olive hover:text-olive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
-                  onClick={() => setNotesOpen(true)}
+                  className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive ${
+                    notesOpen
+                      ? 'border-olive bg-olive-soft text-olive'
+                      : 'border-rule-strong bg-surface text-ink hover:border-olive hover:text-olive'
+                  }`}
+                  onClick={() => setNotesOpen((current) => !current)}
                   type="button"
                 >
                   Notes
@@ -664,6 +667,7 @@ export function SecAaplPage() {
         <ResearchNotesDrawer
           companyName={companyName}
           onClose={() => setNotesOpen(false)}
+          onOpen={() => setNotesOpen(true)}
           open={notesOpen}
           ticker="AAPL"
         />
