@@ -7,6 +7,7 @@ import {
 import { loadCompanyByTicker } from './data/companyLoader'
 import { CompanyPage } from './pages/CompanyPage'
 import { HomePage } from './pages/HomePage'
+import { SecAaplPage } from './pages/SecAaplPage'
 
 function LoadingMessage() {
   return (
@@ -47,6 +48,7 @@ const router = createBrowserRouter([
         hydrateFallbackElement: <LoadingMessage />,
         element: <CompanyPage />,
       },
+      { path: '/sec/AAPL', element: <SecAaplPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
