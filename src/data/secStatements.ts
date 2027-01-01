@@ -125,6 +125,7 @@ const BALANCE_SHEET_SECTIONS: ReadonlyArray<
     rows: [
       { key: 'noncurrentMarketableSecurities', label: 'Marketable securities' },
       { key: 'propertyPlantAndEquipment', label: 'Property, plant, and equipment, net' },
+      { key: 'noncurrentIntangibleAssets', label: 'Intangible assets, net' },
       { key: 'otherNoncurrentAssets', label: 'Other noncurrent assets' },
       { key: 'totalNoncurrentAssets', label: 'Total noncurrent assets', kind: 'subtotal' },
     ],

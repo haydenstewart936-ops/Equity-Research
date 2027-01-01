@@ -60,6 +60,7 @@ export interface SecAnnualBalanceSheet {
   totalCurrentAssets: SecBalanceSheetValue
   noncurrentMarketableSecurities: SecBalanceSheetValue
   propertyPlantAndEquipment: SecBalanceSheetValue
+  noncurrentIntangibleAssets: SecBalanceSheetValue
   otherNoncurrentAssets: SecBalanceSheetValue
   totalNoncurrentAssets: SecBalanceSheetValue
   totalAssets: SecBalanceSheetValue

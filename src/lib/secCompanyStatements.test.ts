@@ -14,6 +14,9 @@ describe('parseAaplCompanyStatements', () => {
     const balance2026 = actual.balanceSheet.years.find(
       (year) => year.fiscalYear === 2026,
     )
+    const balance2025 = actual.balanceSheet.years.find(
+      (year) => year.fiscalYear === 2025,
+    )
     const cashFlow2026 = actual.cashFlowStatement.years.find(
       (year) => year.fiscalYear === 2026,
     )
@@ -23,9 +26,19 @@ describe('parseAaplCompanyStatements', () => {
     expect(balance2026).toMatchObject({
       periodEnd: '2026-09-26',
       totalCurrentAssets: { value: 173_857_000_000, unit: 'USD' },
+      noncurrentIntangibleAssets: { value: 20_278_000_000, unit: 'USD' },
       totalAssets: { value: 404_548_000_000, unit: 'USD' },
       totalLiabilities: { value: 292_455_000_000, unit: 'USD' },
       totalShareholdersEquity: { value: 112_093_000_000, unit: 'USD' },
+    })
+    expect(balance2025?.noncurrentIntangibleAssets).toMatchObject({
+      value: 11_093_000_000,
+      unit: 'USD',
+      source: {
+        tag: 'aapl:IntangibleAssetExcludingGoodwillAfterAccumulatedAmortizationNoncurrent',
+        form: '10-K',
+        accessionNumber: '0000320193-26-000026',
+      },
     })
     expect(cashFlow2026).toMatchObject({
       periodEnd: '2026-09-26',
@@ -150,6 +163,76 @@ describe('parseAaplCompanyStatements', () => {
     })
   })
 
+  it('uses a newer 10-K/A fact from an alternate tag over an older preferred tag', () => {
+    const restated = structuredClone(snapshot)
+    const preferredFacts =
+      restated.facts['us-gaap']
+        ?.CommonStocksIncludingAdditionalPaidInCapital?.units?.USD
+    const preferredFact = preferredFacts?.find(
+      (fact) => fact.end === '2025-09-27',
+    )
+
+    if (!preferredFact) {
+      throw new Error('FY 2025 preferred common stock fact missing.')
+    }
+
+    restated.facts['us-gaap']!.CommonStockIncludingAdditionalPaidInCapital = {
+      units: {
+        USD: [
+          {
+            ...preferredFact,
+            val: 120_000_000_000,
+            accn: '0000320193-26-999997',
+            form: '10-K/A',
+            filed: '2026-12-30',
+          },
+        ],
+      },
+    }
+
+    const balance2025 = parseAaplCompanyStatements(restated).balanceSheet.years.find(
+      (year) => year.fiscalYear === 2025,
+    )
+
+    expect(balance2025?.commonStockAndAdditionalPaidInCapital).toMatchObject({
+      value: 120_000_000_000,
+      source: {
+        tag: 'CommonStockIncludingAdditionalPaidInCapital',
+        form: '10-K/A',
+        accessionNumber: '0000320193-26-999997',
+        filed: '2026-12-30',
+      },
+    })
+  })
+
+  it('derives noncurrent intangible assets from standard facts when Company Facts omits the Apple extension', () => {
+    const standardOnly = structuredClone(snapshot) as SecCompanyFactsSnapshot & {
+      facts: SecCompanyFactsSnapshot['facts'] & { aapl?: unknown }
+    }
+    delete standardOnly.facts.aapl
+
+    const years = parseAaplCompanyStatements(standardOnly).balanceSheet.years
+    const balance2024 = years.find((year) => year.fiscalYear === 2024)
+    const balance2025 = years.find((year) => year.fiscalYear === 2025)
+    const balance2026 = years.find((year) => year.fiscalYear === 2026)
+
+    expect(balance2024?.noncurrentIntangibleAssets).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
+    expect(balance2025?.noncurrentIntangibleAssets).toEqual({
+      value: 11_093_000_000,
+      unit: 'USD',
+      source: null,
+    })
+    expect(balance2026?.noncurrentIntangibleAssets).toEqual({
+      value: 20_278_000_000,
+      unit: 'USD',
+      source: null,
+    })
+  })
+
   it('keeps missing facts null', () => {
     const incomplete = structuredClone(snapshot)
     const inventory = incomplete.facts['us-gaap']?.InventoryNet?.units?.USD
@@ -225,6 +308,12 @@ describe('parseAaplCompanyStatements', () => {
         bs.noncurrentTermDebt.value,
         bs.otherNoncurrentLiabilities.value,
       ])
+      const noncurrentAssets = sum([
+        bs.noncurrentMarketableSecurities.value,
+        bs.propertyPlantAndEquipment.value,
+      bs.noncurrentIntangibleAssets.value,
+        bs.otherNoncurrentAssets.value,
+      ])
       const equity = sum([
         bs.commonStockAndAdditionalPaidInCapital.value,
         bs.retainedEarnings.value,
@@ -232,6 +321,7 @@ describe('parseAaplCompanyStatements', () => {
       ])
 
       expect(currentAssets).toBe(bs.totalCurrentAssets.value)
+      expect(noncurrentAssets).toBe(bs.totalNoncurrentAssets.value)
       expect(bs.totalCurrentAssets.value! + bs.totalNoncurrentAssets.value!).toBe(
         bs.totalAssets.value,
       )
