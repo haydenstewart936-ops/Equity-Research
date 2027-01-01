@@ -165,9 +165,17 @@ export function HomePage() {
               <h2 className="text-xl font-semibold text-slate-900" id="sec-edgar-heading">
                 Real SEC EDGAR filing data
               </h2>
-              <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
-                SEC EDGAR filing data
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  className="inline-flex items-center gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-950 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                  to="/compare?mode=sec"
+                >
+                  Compare SEC companies
+                </Link>
+                <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                  SEC EDGAR filing data
+                </span>
+              </div>
             </div>
             <p className="mt-2 text-slate-600">
               View five fiscal years of audited annual statements reported directly in SEC Form 10-K filings.
