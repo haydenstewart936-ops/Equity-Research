@@ -27,7 +27,7 @@ export function ComparePage() {
 
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 text-ink sm:py-8">
-      <div className="mx-auto max-w-6xl space-y-5">
+      <div className="mx-auto max-w-7xl space-y-5">
         <Link
           className="text-sm font-medium text-olive hover:text-olive-hover hover:underline"
           to="/"
