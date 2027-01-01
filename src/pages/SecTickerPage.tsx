@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { CompanyFilingsTab } from '../components/CompanyFilingsTab'
 import { ResearchNotesDrawer } from '../components/ResearchNotesDrawer'
 import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
@@ -36,6 +37,7 @@ import type {
 import { SecAaplPage } from './SecAaplPage'
 
 type StatementTabId = 'income' | 'balance' | 'cashFlow' | 'dcf'
+type PageTabId = StatementTabId | 'filings'
 
 type TickerLoadFailure =
   | {
@@ -58,7 +60,7 @@ type TickerLoadResult<T> =
   | TickerLoadFailure
 
 const TAB_CONFIG: ReadonlyArray<{
-  id: StatementTabId
+  id: PageTabId
   label: string
   endpoint: string
   loadingLabel: string
@@ -86,6 +88,12 @@ const TAB_CONFIG: ReadonlyArray<{
     label: 'DCF valuation',
     endpoint: '/api/sec/:ticker/valuation-inputs',
     loadingLabel: 'valuation inputs',
+  },
+  {
+    id: 'filings',
+    label: 'Filings',
+    endpoint: '/api/sec/:ticker/filings',
+    loadingLabel: 'SEC filings',
   },
 ]
 
@@ -216,7 +224,7 @@ function toTickerLoadFailure(
 }
 
 function DynamicSecCompanyView({ ticker }: { ticker: string }) {
-  const [activeTab, setActiveTab] = useState<StatementTabId>('income')
+  const [activeTab, setActiveTab] = useState<PageTabId>('income')
   const [unit, setUnit] = useState<SecDisplayUnit>(() =>
     loadDefaultDisplayUnit(),
   )
@@ -344,8 +352,9 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
     }
   }, [ticker])
 
-  function handleSelectTab(tab: StatementTabId) {
+  function handleSelectTab(tab: PageTabId) {
     setActiveTab(tab)
+    if (tab === 'filings') return
     const result =
       tab === 'income'
         ? incomeResult
@@ -366,7 +375,9 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
         ? balanceResult
         : activeTab === 'cashFlow'
           ? cashFlowResult
-          : valuationInputsResult
+          : activeTab === 'dcf'
+            ? valuationInputsResult
+            : null
   const currentResult =
     activeResult?.ticker === ticker ? activeResult : null
   const endpoint = activeConfig.endpoint.replace(
@@ -486,11 +497,11 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
             role="tabpanel"
             tabIndex={0}
           >
-            {(!currentResult || currentResult.status === 'loading') && (
+            {activeTab !== 'filings' && (!currentResult || currentResult.status === 'loading') && (
               <LoadingSkeleton label={activeConfig.loadingLabel} ticker={ticker} />
             )}
 
-            {currentResult?.status === 'rate-limit' && (
+            {activeTab !== 'filings' && currentResult?.status === 'rate-limit' && (
               <div
                 className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"
                 role="alert"
@@ -521,7 +532,7 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
               </div>
             )}
 
-            {currentResult?.status === 'error' && (
+            {activeTab !== 'filings' && currentResult?.status === 'error' && (
               <div
                 className="rounded-lg border border-rose-300 bg-rose-50 p-4 text-rose-950"
                 role="alert"
@@ -660,6 +671,14 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
               ) : (
                 <DcfUnavailableNotice data={valuationInputsResult.data} />
               ))}
+
+            {activeTab === 'filings' && (
+              <CompanyFilingsTab
+                companyName={companyData?.companyName}
+                key={ticker}
+                ticker={ticker}
+              />
+            )}
           </div>
         </section>
 

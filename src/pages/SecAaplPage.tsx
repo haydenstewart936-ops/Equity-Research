@@ -5,6 +5,7 @@ import { SecCashFlowChart } from '../components/SecCashFlowChart'
 import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import { SecStatementTable } from '../components/SecStatementTable'
+import { CompanyFilingsTab } from '../components/CompanyFilingsTab'
 import { ResearchNotesDrawer } from '../components/ResearchNotesDrawer'
 import { WatchlistButton } from '../components/WatchlistButton'
 import { loadDefaultDisplayUnit } from '../data/userPreferences'
@@ -26,7 +27,7 @@ import type {
 } from '../types/sec'
 
 type StatementTabId = 'income' | 'balance' | 'cashFlow'
-type PageTabId = StatementTabId | 'dcf'
+type PageTabId = StatementTabId | 'dcf' | 'filings'
 
 type LoadState<T> =
   | { status: 'idle' }
@@ -73,6 +74,12 @@ const TAB_CONFIG: ReadonlyArray<{
     label: 'DCF valuation',
     endpoint: '/api/aapl/income-statement, balance-sheet & cash-flow',
     loadingLabel: 'financial statements for DCF valuation',
+  },
+  {
+    id: 'filings',
+    label: 'Filings',
+    endpoint: '/api/sec/AAPL/filings',
+    loadingLabel: 'SEC filings',
   },
 ]
 
@@ -437,7 +444,7 @@ export function SecAaplPage() {
             role="tabpanel"
             tabIndex={0}
           >
-            {activeTab !== 'dcf' && activeState && (
+            {activeTab !== 'dcf' && activeTab !== 'filings' && activeState && (
               <>
                 {(activeState.status === 'idle' ||
                   activeState.status === 'loading') && (
@@ -537,6 +544,14 @@ export function SecAaplPage() {
                 cashFlow={cashFlowState.data}
                 incomeStatement={incomeState.data}
                 kind="apple"
+                ticker="AAPL"
+              />
+            )}
+
+            {activeTab === 'filings' && (
+              <CompanyFilingsTab
+                companyName={companyName}
+                key="AAPL"
                 ticker="AAPL"
               />
             )}

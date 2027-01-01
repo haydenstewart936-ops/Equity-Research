@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  fetchCompanyFilings,
   fetchSecRecentFilings,
   filterCorporateFilings,
   formatFilingDateLabel,
@@ -289,6 +290,88 @@ describe('fetchSecRecentFilings', () => {
       .mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(fetchSecRecentFilings({ fetchImpl: offline })).rejects.toMatchObject({
       kind: 'network',
+    })
+  })
+})
+
+describe('fetchCompanyFilings', () => {
+  it('normalizes and encodes tickers and passes optional form and limit query params', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ filings: [makeRawFiling({ ticker: 'BRK.B' })] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    const result = await fetchCompanyFilings(' brk.b ', {
+      fetchImpl,
+      form: '10-K',
+      limit: 10,
+    })
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/sec/BRK.B/filings?form=10-K&limit=10',
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    )
+    expect(result.filings[0].ticker).toBe('BRK.B')
+  })
+
+  it('omits empty form and non-positive limit query params', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ filings: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    await fetchCompanyFilings('AAPL', { fetchImpl, form: '  ', limit: 0 })
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/sec/AAPL/filings',
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    )
+  })
+
+  it('rejects invalid ticker symbols before making a network request', async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+    await expect(fetchCompanyFilings('bad!', { fetchImpl })).rejects.toMatchObject({
+      kind: 'http',
+      status: 400,
+    })
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('handles 429 retry-after and malformed responses', async () => {
+    const rateLimited = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Too many requests' }), {
+        status: 429,
+        headers: { 'Retry-After': '8' },
+      }),
+    )
+    await expect(
+      fetchCompanyFilings('MSFT', { fetchImpl: rateLimited }),
+    ).rejects.toMatchObject({
+      kind: 'rate-limit',
+      status: 429,
+      retryAfterSeconds: 8,
+      message: 'Too many requests',
+    })
+
+    const badPayload = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ wrong: true }), { status: 200 }),
+    )
+    await expect(
+      fetchCompanyFilings('MSFT', { fetchImpl: badPayload }),
+    ).rejects.toMatchObject({
+      kind: 'invalid-response',
+    })
+
+    const badJson = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('<html>502</html>', { status: 200 }),
+    )
+    await expect(
+      fetchCompanyFilings('MSFT', { fetchImpl: badJson }),
+    ).rejects.toMatchObject({
+      kind: 'invalid-response',
     })
   })
 })
