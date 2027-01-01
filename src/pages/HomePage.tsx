@@ -1,6 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { searchSampleCompanies } from '../data/companySearch'
+import { SecFetchError } from '../data/secIncomeStatement'
+import {
+  SEC_SEARCH_DEBOUNCE_MS,
+  searchSecCompanies,
+  shouldRunSecSearch,
+} from '../data/secMultiCompany'
+import type { SecTickerSearchMatch } from '../types/secMultiCompany'
 
 const SEC_APPLE_SEARCH_TERMS = ['Apple', 'Apple Inc.', 'AAPL', '0000320193']
 
@@ -12,11 +19,111 @@ function matchesSecApple(query: string): boolean {
   )
 }
 
+type LiveSecSearchResult =
+  | { query: string; status: 'success'; matches: SecTickerSearchMatch[] }
+  | {
+      query: string
+      status: 'rate-limit'
+      message: string
+      retryAfterSeconds: number | null
+    }
+  | { query: string; status: 'error'; message: string }
+
 export function HomePage() {
   const [query, setQuery] = useState('')
+  const [secSearchResult, setSecSearchResult] =
+    useState<LiveSecSearchResult | null>(null)
+
+  const trimmedQuery = query.trim()
   const results = searchSampleCompanies(query)
   const showSecApple = matchesSecApple(query)
-  const hasAnyResults = showSecApple || results.length > 0
+  const shouldSearchLiveSec = shouldRunSecSearch(trimmedQuery)
+
+  useEffect(() => {
+    if (!shouldRunSecSearch(trimmedQuery)) return
+
+    const controller = new AbortController()
+    let active = true
+
+    const timerId = window.setTimeout(() => {
+      async function runSearch() {
+        try {
+          const matches = await searchSecCompanies(trimmedQuery, {
+            signal: controller.signal,
+          })
+          if (active) {
+            setSecSearchResult({
+              query: trimmedQuery,
+              status: 'success',
+              matches,
+            })
+          }
+        } catch (error) {
+          if (
+            !active ||
+            (error instanceof DOMException && error.name === 'AbortError')
+          ) {
+            return
+          }
+
+          if (error instanceof SecFetchError && error.kind === 'rate-limit') {
+            setSecSearchResult({
+              query: trimmedQuery,
+              status: 'rate-limit',
+              message: error.message,
+              retryAfterSeconds: error.retryAfterSeconds,
+            })
+            return
+          }
+
+          setSecSearchResult({
+            query: trimmedQuery,
+            status: 'error',
+            message:
+              error instanceof SecFetchError
+                ? error.message
+                : 'Unable to search SEC EDGAR right now.',
+          })
+        }
+      }
+
+      void runSearch()
+    }, SEC_SEARCH_DEBOUNCE_MS)
+
+    return () => {
+      active = false
+      window.clearTimeout(timerId)
+      controller.abort()
+    }
+  }, [trimmedQuery])
+
+  const currentSecResult =
+    shouldSearchLiveSec && secSearchResult?.query === trimmedQuery
+      ? secSearchResult
+      : null
+  const isSearchingSec = shouldSearchLiveSec && !currentSecResult
+
+  const liveMatches =
+    currentSecResult?.status === 'success'
+      ? currentSecResult.matches.filter(
+          (match) => !(showSecApple && match.ticker.toUpperCase() === 'AAPL'),
+        )
+      : []
+
+  const showSecSection =
+    showSecApple ||
+    isSearchingSec ||
+    liveMatches.length > 0 ||
+    currentSecResult?.status === 'rate-limit' ||
+    currentSecResult?.status === 'error'
+
+  const hasAnyResults =
+    showSecApple ||
+    liveMatches.length > 0 ||
+    results.length > 0 ||
+    isSearchingSec ||
+    currentSecResult?.status === 'rate-limit' ||
+    currentSecResult?.status === 'error'
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12 text-slate-900 sm:py-16">
@@ -34,10 +141,13 @@ export function HomePage() {
             className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-200 sm:max-w-xl"
             id="company-search"
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Try Apple, AAPL, Cedar Vale, or CVFD"
+            placeholder="Try Microsoft, MSFT, Walmart, Apple, or Cedar Vale"
             type="search"
             value={query}
           />
+          <p className="mt-2 text-xs text-slate-500">
+            Type 2+ characters to search all U.S. public companies in SEC EDGAR alongside fictional sample companies.
+          </p>
         </section>
 
         {!hasAnyResults && (
@@ -46,7 +156,7 @@ export function HomePage() {
           </p>
         )}
 
-        {showSecApple && (
+        {showSecSection && (
           <section
             aria-labelledby="sec-edgar-heading"
             className="mt-8 rounded-xl border border-emerald-200 bg-white p-6 shadow-sm"
@@ -60,22 +170,78 @@ export function HomePage() {
               </span>
             </div>
             <p className="mt-2 text-slate-600">
-              View five fiscal years of audited annual income statement, balance sheet, and cash flow figures reported in SEC Form 10-K filings.
+              View five fiscal years of audited annual statements reported directly in SEC Form 10-K filings.
             </p>
-            <div className="mt-5">
-              <Link
-                className="block max-w-md rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 hover:border-emerald-500 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                to="/sec/AAPL"
+
+            {showSecApple && (
+              <div className="mt-5">
+                <Link
+                  className="block max-w-md rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 hover:border-emerald-500 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                  to="/sec/AAPL"
+                >
+                  <span className="block font-semibold text-slate-900">Apple Inc.</span>
+                  <span className="mt-1 block text-sm text-slate-600">
+                    AAPL · CIK 0000320193 · Income statement, balance sheet &amp; cash flow
+                  </span>
+                  <span className="mt-3 inline-block rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                    SEC EDGAR filing data
+                  </span>
+                </Link>
+              </div>
+            )}
+
+            {isSearchingSec && (
+              <p className="mt-5 text-sm text-slate-600" role="status">
+                Searching SEC EDGAR companies…
+              </p>
+            )}
+
+            {currentSecResult?.status === 'rate-limit' && (
+              <div
+                className="mt-5 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+                role="alert"
               >
-                <span className="block font-semibold text-slate-900">Apple Inc.</span>
-                <span className="mt-1 block text-sm text-slate-600">
-                  AAPL · CIK 0000320193 · Form 10-K financial statements
-                </span>
-                <span className="mt-3 inline-block rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
-                  SEC EDGAR filing data
-                </span>
-              </Link>
-            </div>
+                <p className="font-semibold">SEC EDGAR rate limit reached</p>
+                <p className="mt-1">
+                  {currentSecResult.message}
+                  {currentSecResult.retryAfterSeconds !== null
+                    ? ` Try again in about ${currentSecResult.retryAfterSeconds} seconds.`
+                    : ''}
+                </p>
+              </div>
+            )}
+
+            {currentSecResult?.status === 'error' && (
+              <div
+                className="mt-5 rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700"
+                role="status"
+              >
+                Live SEC EDGAR search is unavailable right now ({currentSecResult.message}). Sample company search still works below.
+              </div>
+            )}
+
+            {liveMatches.length > 0 && (
+              <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+                {liveMatches.map((company) => (
+                  <li key={`${company.cik}-${company.ticker}`}>
+                    <Link
+                      className="block rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 hover:border-emerald-500 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                      to={`/sec/${encodeURIComponent(company.ticker)}`}
+                    >
+                      <span className="block font-semibold text-slate-900">
+                        {company.title}
+                      </span>
+                      <span className="mt-1 block text-sm text-slate-600">
+                        {company.ticker} · CIK {company.cik} · Form 10-K income statement
+                      </span>
+                      <span className="mt-3 inline-block rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                        SEC EDGAR filing data
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
 
