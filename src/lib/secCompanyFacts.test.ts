@@ -92,6 +92,76 @@ describe('parseAaplCompanyFacts', () => {
     )
   })
 
+  it('returns annual weighted-average diluted shares with the matching SEC source', () => {
+    const withDilutedShares = structuredClone(snapshot)
+    const factsByTag = withDilutedShares.facts['us-gaap']
+    if (!factsByTag) throw new Error('Fixture US-GAAP facts missing.')
+
+    factsByTag.WeightedAverageNumberOfDilutedSharesOutstanding = {
+      units: {
+        shares: [
+          {
+            start: '2025-09-28',
+            end: '2026-09-26',
+            val: 14_720_306_000,
+            accn: '0000320193-26-000026',
+            form: '10-K',
+            filed: '2026-11-03',
+          },
+        ],
+      },
+    }
+
+    const fy2026 = parseAaplCompanyFacts(withDilutedShares).years.find(
+      (year) => year.fiscalYear === 2026,
+    )
+
+    expect(fy2026?.weightedAverageDilutedShares).toMatchObject({
+      value: 14_720_306_000,
+      unit: 'shares',
+      source: {
+        tag: 'WeightedAverageNumberOfDilutedSharesOutstanding',
+        form: '10-K',
+        accessionNumber: '0000320193-26-000026',
+        filed: '2026-11-03',
+        filingUrl:
+          'https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html',
+        period: { start: '2025-09-28', end: '2026-09-26' },
+      },
+    })
+  })
+
+  it('does not carry a prior-year share count into a period with no matching fact', () => {
+    const withPriorYearOnly = structuredClone(snapshot)
+    const factsByTag = withPriorYearOnly.facts['us-gaap']
+    if (!factsByTag) throw new Error('Fixture US-GAAP facts missing.')
+
+    factsByTag.WeightedAverageNumberOfDilutedSharesOutstanding = {
+      units: {
+        shares: [
+          {
+            start: '2024-09-29',
+            end: '2025-09-27',
+            val: 15_004_697_000,
+            accn: '0000320193-25-000079',
+            form: '10-K',
+            filed: '2025-10-31',
+          },
+        ],
+      },
+    }
+
+    const fy2026 = parseAaplCompanyFacts(withPriorYearOnly).years.find(
+      (year) => year.fiscalYear === 2026,
+    )
+
+    expect(fy2026?.weightedAverageDilutedShares).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
+  })
+
   it('uses an alternate XBRL tag when the preferred tag is absent for a year', () => {
     const changedTags = structuredClone(snapshot)
     const factsByTag = changedTags.facts['us-gaap']
@@ -189,6 +259,11 @@ describe('parseAaplCompanyFacts', () => {
     const fy2026 = actual.years.find((year) => year.fiscalYear === 2026)
 
     expect(fy2023?.netIncome).toEqual({ value: null, unit: null, source: null })
+    expect(fy2026?.weightedAverageDilutedShares).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
     expect(fy2026?.operatingIncome.value).toBe(158_063_000_000)
     expect(fy2026?.operatingIncome.source?.form).toBe('10-K')
   })

@@ -3,6 +3,7 @@ import type {
   SecAnnualIncomeStatement,
   SecIncomeStatementSource,
   SecIncomeStatementValue,
+  SecShareCountValue,
 } from '../types/sec'
 
 export const APPLE_CIK = '0000320193'
@@ -114,17 +115,8 @@ function filingUrl(accessionNumber: string): string {
   return `https://www.sec.gov/Archives/edgar/data/320193/${accessionDirectory}/${accessionNumber}-index.html`
 }
 
-function valueForPeriod(
-  candidates: FactCandidate[],
-  periodEnd: string,
-): SecIncomeStatementValue {
-  const candidate = latestFiledCandidate(candidates, periodEnd)
-
-  if (!candidate) {
-    return { value: null, unit: null, source: null }
-  }
-
-  const source: SecIncomeStatementSource = {
+function sourceForCandidate(candidate: FactCandidate): SecIncomeStatementSource {
+  return {
     tag: candidate.tag,
     form: candidate.fact.form as '10-K' | '10-K/A',
     accessionNumber: candidate.fact.accn,
@@ -135,8 +127,40 @@ function valueForPeriod(
       end: candidate.fact.end,
     },
   }
+}
 
-  return { value: candidate.fact.val, unit: 'USD', source }
+function valueForPeriod(
+  candidates: FactCandidate[],
+  periodEnd: string,
+): SecIncomeStatementValue {
+  const candidate = latestFiledCandidate(candidates, periodEnd)
+
+  if (!candidate) {
+    return { value: null, unit: null, source: null }
+  }
+
+  return {
+    value: candidate.fact.val,
+    unit: 'USD',
+    source: sourceForCandidate(candidate),
+  }
+}
+
+function shareCountValueForPeriod(
+  candidates: FactCandidate[],
+  periodEnd: string,
+): SecShareCountValue {
+  const candidate = latestFiledCandidate(candidates, periodEnd)
+
+  if (!candidate) {
+    return { value: null, unit: null, source: null }
+  }
+
+  return {
+    value: candidate.fact.val,
+    unit: 'shares',
+    source: sourceForCandidate(candidate),
+  }
 }
 
 export function parseAaplCompanyFacts(
@@ -151,6 +175,16 @@ export function parseAaplCompanyFacts(
     operatingIncome: candidatesForMetric(snapshot, 'operatingIncome'),
     netIncome: candidatesForMetric(snapshot, 'netIncome'),
   }
+  const dilutedShareCandidates = (
+    snapshot.facts['us-gaap']?.WeightedAverageNumberOfDilutedSharesOutstanding
+      ?.units?.shares ?? []
+  )
+    .filter(isAnnual10KFact)
+    .map((fact) => ({
+      tag: 'WeightedAverageNumberOfDilutedSharesOutstanding',
+      tagOrder: 0,
+      fact,
+    }))
   const periodEnds = [
     ...new Set(
       Object.values(metricCandidates)
@@ -171,6 +205,10 @@ export function parseAaplCompanyFacts(
       periodEnd,
     ),
     netIncome: valueForPeriod(metricCandidates.netIncome, periodEnd),
+    weightedAverageDilutedShares: shareCountValueForPeriod(
+      dilutedShareCandidates,
+      periodEnd,
+    ),
   }))
 
   return {

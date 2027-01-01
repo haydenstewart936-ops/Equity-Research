@@ -8,6 +8,7 @@ import type {
   SecAnnualIncomeStatement,
   SecIncomeStatementSource,
   SecIncomeStatementValue,
+  SecShareCountValue,
 } from '../types/sec'
 
 export type { SecDisplayUnit }
@@ -407,6 +408,26 @@ function isValidMetricValue(metric: unknown): metric is SecIncomeStatementValue 
   return source === null || isValidSecSource(source)
 }
 
+function isValidShareCountValue(
+  metric: unknown,
+): metric is SecShareCountValue {
+  if (!isPlainObject(metric)) return false
+
+  const { value, unit, source } = metric
+  if (value === null) {
+    return (
+      (unit === null || unit === 'shares') &&
+      (source === null || isValidSecSource(source))
+    )
+  }
+
+  if (typeof value !== 'number' || !Number.isFinite(value) || unit !== 'shares') {
+    return false
+  }
+
+  return source === null || isValidSecSource(source)
+}
+
 function isValidYearRow(year: unknown): year is SecAnnualIncomeStatement {
   if (!isPlainObject(year)) return false
 
@@ -417,7 +438,9 @@ function isValidYearRow(year: unknown): year is SecAnnualIncomeStatement {
     formatSecDate(year.periodEnd) !== 'Unavailable' &&
     isValidMetricValue(year.revenue) &&
     isValidMetricValue(year.operatingIncome) &&
-    isValidMetricValue(year.netIncome)
+    isValidMetricValue(year.netIncome) &&
+    (year.weightedAverageDilutedShares === undefined ||
+      isValidShareCountValue(year.weightedAverageDilutedShares))
   )
 }
 

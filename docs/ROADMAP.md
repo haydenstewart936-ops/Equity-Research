@@ -18,7 +18,7 @@
 - [x] Add reusable SEC ticker validation, ticker-to-CIK lookup, live debounced company search (`/api/sec/search`), and dynamic multi-company income statement endpoint (`/api/sec/:ticker/income-statement`) and route (`/sec/:ticker`).
 - [x] Deduplicate shared SEC chart and data helpers (`src/data/secShared.ts`, `src/components/SecChartParts.tsx`) and update `docs/formulas.md`.
 - [x] Add a **Real SEC EDGAR companies** comparison mode on `/compare?mode=sec&tickers=...` supporting 2–4 public companies, quick-add chips (`AAPL`, `MSFT`, `WMT`, `NVDA`), exact period-end dates, and a margin comparison chart.
-- [x] Add an interactive **DCF valuation** tab on `/sec/AAPL` pre-filled from Apple's audited latest 10-K with explicit user-entered market price and diluted share count inputs, 5-year UFCF forecast, EV-to-equity bridge, and 5 × 5 sensitivity table.
+- [x] Add an interactive **DCF valuation** tab on `/sec/AAPL` pre-filled from Apple's audited latest 10-K, with user-entered market price, SEC-sourced weighted-average diluted shares and filing source, 5-year UFCF forecast, EV-to-equity bridge, and 5 × 5 sensitivity table.
 
 ## Later
 
