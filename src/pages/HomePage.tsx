@@ -126,14 +126,14 @@ export function HomePage() {
     currentSecResult?.status === 'error'
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-12 text-slate-900 sm:py-16">
+    <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
       <div className="mx-auto max-w-5xl">
         <p className="mb-3 text-sm font-medium text-slate-500">
           Fictional sample companies and real SEC EDGAR filing data are labeled separately.
         </p>
         <h1 className="text-4xl font-semibold tracking-tight">Equity Research</h1>
 
-        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <label className="block text-sm font-medium text-slate-800" htmlFor="company-search">
             Search by company name, ticker, or CIK
           </label>
@@ -151,7 +151,7 @@ export function HomePage() {
         </section>
 
         {!hasAnyResults && (
-          <p className="mt-8 rounded-md border border-slate-200 bg-white p-5 text-slate-700 shadow-sm" role="status">
+          <p className="mt-6 rounded-md border border-slate-200 bg-white p-4 text-slate-700 shadow-sm" role="status">
             No results found. Try another company name, ticker, or CIK.
           </p>
         )}
@@ -159,7 +159,7 @@ export function HomePage() {
         {showSecSection && (
           <section
             aria-labelledby="sec-edgar-heading"
-            className="mt-8 rounded-xl border border-emerald-200 bg-white p-6 shadow-sm"
+            className="mt-6 rounded-xl border border-emerald-200 bg-white p-4 shadow-sm sm:p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xl font-semibold text-slate-900" id="sec-edgar-heading">
@@ -172,7 +172,7 @@ export function HomePage() {
                 >
                   Compare SEC companies
                 </Link>
-                <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
                   SEC EDGAR filing data
                 </span>
               </div>
@@ -191,7 +191,7 @@ export function HomePage() {
                   <span className="mt-1 block text-sm text-slate-600">
                     AAPL · CIK 0000320193 · Income statement, balance sheet &amp; cash flow
                   </span>
-                  <span className="mt-3 inline-block rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                  <span className="mt-3 inline-block rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
                     SEC EDGAR filing data
                   </span>
                 </Link>
@@ -242,7 +242,7 @@ export function HomePage() {
                       <span className="mt-1 block text-sm text-slate-600">
                         {company.ticker} · CIK {company.cik} · Form 10-K income statement
                       </span>
-                      <span className="mt-3 inline-block rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                      <span className="mt-3 inline-block rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
                         SEC EDGAR filing data
                       </span>
                     </Link>
@@ -254,7 +254,7 @@ export function HomePage() {
         )}
 
         {results.length > 0 && (
-          <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xl font-semibold">Fictional sample companies</h2>
               <Link
@@ -262,7 +262,7 @@ export function HomePage() {
                 to="/compare"
               >
                 Compare sample companies
-                <span className="rounded-full bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                <span className="rounded-md bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-950">
                   Sample data
                 </span>
               </Link>
@@ -281,7 +281,7 @@ export function HomePage() {
                     <span className="mt-1 block text-sm text-slate-600">
                       {company.ticker} · {company.sector}
                     </span>
-                    <span className="mt-3 inline-block rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
+                    <span className="mt-3 inline-block rounded-md bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
                       Sample data
                     </span>
                   </Link>

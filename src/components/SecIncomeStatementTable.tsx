@@ -35,7 +35,7 @@ export function SecIncomeStatementTable({
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -85,7 +85,7 @@ export function SecIncomeStatementTable({
           <table className="w-full min-w-[760px] border-collapse text-left text-sm">
             <thead className="bg-slate-50">
               <tr className="border-b border-slate-200">
-                <th className="px-4 py-3 font-semibold text-slate-900" scope="col">
+                <th className="px-3 py-2.5 font-semibold text-slate-900" scope="col">
                   Line item{' '}
                   <span className="font-normal text-slate-500">
                     (USD {unit})
@@ -93,7 +93,7 @@ export function SecIncomeStatementTable({
                 </th>
                 {mapped.fiscalYears.map((fy) => (
                   <th
-                    className="px-4 py-3 text-right font-semibold text-slate-900"
+                    className="px-3 py-2.5 text-right font-semibold text-slate-900"
                     key={fy.periodEnd}
                     scope="col"
                   >
@@ -116,7 +116,7 @@ export function SecIncomeStatementTable({
                   key={row.id}
                 >
                   <th
-                    className={`px-4 py-3 text-left align-top ${
+                    className={`px-3 py-2.5 text-left align-top ${
                       row.isHighlight ? 'font-semibold' : 'font-medium'
                     }`}
                     scope="row"
@@ -128,7 +128,7 @@ export function SecIncomeStatementTable({
                   </th>
                   {row.cells.map((cell) => (
                     <td
-                      className="px-4 py-3 text-right align-top tabular-nums"
+                      className="px-3 py-2.5 text-right align-top tabular-nums"
                       key={`${row.id}-${cell.periodEnd}`}
                     >
                       {cell.value === null ? (
@@ -140,7 +140,7 @@ export function SecIncomeStatementTable({
                           <span className="block">{cell.formattedValue}</span>
                           {cell.source && cell.safeFilingUrl && (
                             <a
-                              className="mt-1 inline-block text-xs font-normal text-blue-700 hover:underline"
+                              className="mt-1 inline-block text-xs font-normal text-blue-700 hover:text-blue-800 hover:underline"
                               href={cell.safeFilingUrl}
                               rel="noopener noreferrer"
                               target="_blank"
@@ -184,12 +184,12 @@ export function SecIncomeStatementTable({
           <table className="w-full min-w-[760px] border-collapse text-left text-sm">
             <thead className="bg-slate-50">
               <tr className="border-b border-slate-200">
-                <th className="px-4 py-2.5 font-semibold text-slate-900" scope="col">
+                <th className="px-3 py-2 font-semibold text-slate-900" scope="col">
                   Metric
                 </th>
                 {mapped.fiscalYears.map((fy) => (
                   <th
-                    className="px-4 py-2.5 text-right font-semibold text-slate-900"
+                    className="px-3 py-2 text-right font-semibold text-slate-900"
                     key={`ratio-head-${fy.periodEnd}`}
                     scope="col"
                   >
@@ -204,7 +204,7 @@ export function SecIncomeStatementTable({
                   className="border-b border-slate-100 text-slate-800 last:border-b-0"
                   key={row.id}
                 >
-                  <th className="px-4 py-2.5 text-left align-top font-medium" scope="row">
+                  <th className="px-3 py-2 text-left align-top font-medium" scope="row">
                     <span className="block">{row.label}</span>
                     <span className="mt-0.5 block text-xs font-normal text-slate-500">
                       {row.description}
@@ -212,7 +212,7 @@ export function SecIncomeStatementTable({
                   </th>
                   {row.cells.map((cell) => (
                     <td
-                      className="px-4 py-2.5 text-right align-top tabular-nums"
+                      className="px-3 py-2 text-right align-top tabular-nums"
                       key={`${row.id}-${cell.periodEnd}`}
                     >
                       {cell.value === null ? (
@@ -248,22 +248,22 @@ export function SecIncomeStatementTable({
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
               <thead className="bg-slate-50">
                 <tr className="border-b border-slate-200">
-                  <th className="px-4 py-2.5 font-semibold text-slate-900" scope="col">
+                  <th className="px-3 py-2 font-semibold text-slate-900" scope="col">
                     Fiscal year
                   </th>
-                  <th className="px-4 py-2.5 font-semibold text-slate-900" scope="col">
+                  <th className="px-3 py-2 font-semibold text-slate-900" scope="col">
                     Period dates
                   </th>
-                  <th className="px-4 py-2.5 font-semibold text-slate-900" scope="col">
+                  <th className="px-3 py-2 font-semibold text-slate-900" scope="col">
                     Form
                   </th>
-                  <th className="px-4 py-2.5 font-semibold text-slate-900" scope="col">
+                  <th className="px-3 py-2 font-semibold text-slate-900" scope="col">
                     Filed
                   </th>
-                  <th className="px-4 py-2.5 font-semibold text-slate-900" scope="col">
+                  <th className="px-3 py-2 font-semibold text-slate-900" scope="col">
                     Line items
                   </th>
-                  <th className="px-4 py-2.5 text-right font-semibold text-slate-900" scope="col">
+                  <th className="px-3 py-2 text-right font-semibold text-slate-900" scope="col">
                     Filing link
                   </th>
                 </tr>
@@ -274,22 +274,22 @@ export function SecIncomeStatementTable({
                     className="border-b border-slate-100 text-slate-700 last:border-b-0"
                     key={filing.key}
                   >
-                    <td className="px-4 py-2.5 font-medium text-slate-900">
+                    <td className="px-3 py-2 font-medium text-slate-900">
                       FY{filing.fiscalYear}
                     </td>
-                    <td className="px-4 py-2.5 whitespace-nowrap">
+                    <td className="px-3 py-2 whitespace-nowrap">
                       {filing.periodLabel}
                     </td>
-                    <td className="px-4 py-2.5">{filing.form}</td>
-                    <td className="px-4 py-2.5 whitespace-nowrap">
+                    <td className="px-3 py-2">{filing.form}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
                       {filing.filedLabel}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2">
                       {filing.metrics.join(', ')}
                     </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
                       <a
-                        className="font-medium text-blue-700 hover:underline"
+                        className="font-medium text-blue-700 hover:text-blue-800 hover:underline"
                         href={filing.filingUrl}
                         rel="noopener noreferrer"
                         target="_blank"

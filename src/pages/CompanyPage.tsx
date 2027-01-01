@@ -26,11 +26,11 @@ export function CompanyPage() {
 
   if (!company) {
     return (
-      <main className="min-h-screen bg-slate-50 px-6 py-12 text-slate-900">
-        <section className="mx-auto max-w-5xl rounded-xl border border-slate-200 bg-white p-6">
+      <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
+        <section className="mx-auto max-w-5xl rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <h1 className="text-3xl font-semibold">Company not found</h1>
           <p className="mt-3 text-slate-600">There is no sample company for that ticker.</p>
-          <Link className="mt-5 inline-block text-blue-700 underline" to="/">
+          <Link className="mt-5 inline-block text-blue-700 underline hover:text-blue-800" to="/">
             Return to the home page
           </Link>
         </section>
@@ -190,12 +190,12 @@ export function CompanyPage() {
   ]
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-8 text-slate-900 sm:py-12">
+    <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
       <div className="mx-auto max-w-6xl">
-        <Link className="text-sm font-medium text-blue-700 hover:underline" to="/">
+        <Link className="text-sm font-medium text-blue-700 hover:text-blue-800 hover:underline" to="/">
           ← Equity Research home
         </Link>
-        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-3xl font-semibold tracking-tight">{company.name}</h1>
@@ -203,7 +203,7 @@ export function CompanyPage() {
                 {company.ticker} · {company.sector}
               </p>
             </div>
-            <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">
+            <span className="rounded-md bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">
               Sample data
             </span>
           </div>
@@ -229,7 +229,7 @@ export function CompanyPage() {
             </dl>
           )}
         </section>
-        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <h2 className="mb-4 text-xl font-semibold">Financial statements</h2>
           <FinancialStatementTabs fiscalYears={fiscalYears} tabs={tabs} />
         </section>

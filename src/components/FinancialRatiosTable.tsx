@@ -55,7 +55,7 @@ export function FinancialRatiosTable({ ratios }: FinancialRatiosTableProps) {
   ]
 
   return (
-    <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+    <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <h2 className="text-xl font-semibold">Financial ratios</h2>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[720px] border-collapse text-left text-sm">

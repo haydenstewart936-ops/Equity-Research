@@ -269,7 +269,7 @@ export function SecDcfPanel({
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold text-slate-900">
@@ -303,7 +303,7 @@ export function SecDcfPanel({
           <h3 className="text-sm font-semibold text-amber-950">
             Market price &amp; share count inputs
           </h3>
-          <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
+          <span className="rounded-md bg-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
             Share price is a user input
           </span>
         </div>
@@ -318,7 +318,7 @@ export function SecDcfPanel({
         </div>
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-4">
         <section>
           <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-600">
             Operating forecast assumptions
@@ -350,7 +350,7 @@ export function SecDcfPanel({
       )}
 
       {output && (
-        <div className="space-y-8 border-t border-slate-200 pt-6">
+        <div className="space-y-6 border-t border-slate-200 pt-5">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
               <p className="text-xs text-slate-500">WACC</p>
@@ -422,12 +422,12 @@ export function SecDcfPanel({
               <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                 <thead className="bg-slate-50">
                   <tr className="border-b border-slate-200">
-                    <th className="px-4 py-2.5 font-semibold" scope="col">
+                    <th className="px-3 py-2 font-semibold" scope="col">
                       Line item
                     </th>
                     {output.forecastYears.map((yr) => (
                       <th
-                        className="px-4 py-2.5 text-right font-semibold"
+                        className="px-3 py-2 text-right font-semibold"
                         key={yr.fiscalYear}
                         scope="col"
                       >
@@ -492,12 +492,12 @@ export function SecDcfPanel({
                       }`}
                       key={row.label}
                     >
-                      <th className="px-4 py-2 text-left font-medium" scope="row">
+                      <th className="px-3 py-2 text-left font-medium" scope="row">
                         {row.label}
                       </th>
                       {output.forecastYears.map((yr) => (
                         <td
-                          className="px-4 py-2 text-right tabular-nums"
+                          className="px-3 py-2 text-right tabular-nums"
                           key={`${row.label}-${yr.fiscalYear}`}
                         >
                           {row.get(yr)}
@@ -529,12 +529,12 @@ export function SecDcfPanel({
               <table className="w-full min-w-[560px] border-collapse text-sm">
                 <thead className="bg-slate-50">
                   <tr className="border-b border-slate-200">
-                    <th className="px-4 py-2.5 text-left font-semibold" scope="col">
+                    <th className="px-3 py-2 text-left font-semibold" scope="col">
                       WACC \ g
                     </th>
                     {output.sensitivity.terminalGrowthRates.map((g, idx) => (
                       <th
-                        className={`px-4 py-2.5 text-right font-semibold ${
+                        className={`px-3 py-2 text-right font-semibold ${
                           idx === 2 ? 'bg-emerald-50 text-emerald-900' : ''
                         }`}
                         key={g}
@@ -552,7 +552,7 @@ export function SecDcfPanel({
                       key={row.wacc}
                     >
                       <th
-                        className={`px-4 py-2.5 text-left font-semibold ${
+                        className={`px-3 py-2 text-left font-semibold ${
                           rowIdx === 2 ? 'bg-emerald-50 text-emerald-900' : 'bg-slate-50/50'
                         }`}
                         scope="row"
@@ -563,7 +563,7 @@ export function SecDcfPanel({
                         const isBase = rowIdx === 2 && colIdx === 2
                         return (
                           <td
-                            className={`px-4 py-2.5 text-right tabular-nums ${
+                            className={`px-3 py-2 text-right tabular-nums ${
                               isBase
                                 ? 'bg-emerald-100/70 font-semibold text-emerald-950'
                                 : 'text-slate-800'

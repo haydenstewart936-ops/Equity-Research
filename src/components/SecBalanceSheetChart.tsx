@@ -27,9 +27,9 @@ const SERIES = [
   {
     key: 'cashAndSecurities',
     label: 'Cash & marketable securities',
-    color: '#059669',
+    color: '#7A8F71',
   },
-  { key: 'totalDebt', label: 'Total debt', color: '#0f172a' },
+  { key: 'totalDebt', label: 'Total debt', color: '#5C635E' },
 ] as const
 
 export function SecBalanceSheetChart({
@@ -77,19 +77,19 @@ export function SecBalanceSheetChart({
             data={chartData}
             margin={{ top: 12, right: 16, left: 12, bottom: 8 }}
           >
-            <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
+            <CartesianGrid stroke="#E4E0D5" strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="fiscalYearLabel"
-              tick={{ fill: '#334155', fontSize: 12 }}
+              tick={{ fill: '#454D47', fontSize: 12 }}
               tickLine={false}
             />
             <YAxis
-              tick={{ fill: '#475569', fontSize: 12 }}
+              tick={{ fill: '#5C635E', fontSize: 12 }}
               tickFormatter={(value: number) => formatSecAxisTick(value, unit)}
               tickLine={false}
               width={unit === 'millions' ? 88 : 72}
             />
-            <ReferenceLine stroke="#94a3b8" y={0} />
+            <ReferenceLine stroke="#A7ABA4" y={0} />
             <Tooltip
               content={
                 <SecChartTooltip<SecBalanceSheetChartPoint>
