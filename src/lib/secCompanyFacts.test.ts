@@ -120,7 +120,41 @@ describe('parseAaplCompanyFacts', () => {
     expect(fy2022.revenue.source?.tag).toBe('SalesRevenueNet')
   })
 
-  it('returns null when a line item is absent and ignores non-annual filings', () => {
+  it('uses a changed 10-K/A value when it is the latest filing for a period', () => {
+    const restated = structuredClone(snapshot)
+    const revenueFacts =
+      restated.facts['us-gaap']
+        ?.RevenueFromContractWithCustomerExcludingAssessedTax?.units?.USD
+
+    if (!revenueFacts) throw new Error('Fixture revenue facts missing.')
+
+    const original = revenueFacts.find((fact) => fact.end === '2025-09-27')
+    if (!original) throw new Error('FY 2025 revenue fact missing.')
+
+    revenueFacts.push({
+      ...original,
+      val: 420_000_000_000,
+      accn: '0000320193-26-999999',
+      form: '10-K/A',
+      filed: '2026-12-30',
+    })
+
+    const fy2025 = parseAaplCompanyFacts(restated).years.find(
+      (year) => year.fiscalYear === 2025,
+    )
+
+    expect(fy2025?.revenue).toMatchObject({
+      value: 420_000_000_000,
+      unit: 'USD',
+      source: {
+        form: '10-K/A',
+        accessionNumber: '0000320193-26-999999',
+        filed: '2026-12-30',
+      },
+    })
+  })
+
+  it('returns null for an absent line item and ignores non-annual forms and durations', () => {
     const incomplete = structuredClone(snapshot)
     const netIncomeFacts = incomplete.facts['us-gaap']?.NetIncomeLoss?.units?.USD
     const operatingFacts =
@@ -139,6 +173,14 @@ describe('parseAaplCompanyFacts', () => {
       val: 1,
       accn: '0000000000-26-999999',
       form: '10-Q',
+      filed: '2026-12-31',
+    })
+    operatingFacts.push({
+      start: '2026-06-28',
+      end: '2026-09-26',
+      val: 1,
+      accn: '0000000000-26-999998',
+      form: '10-K',
       filed: '2026-12-31',
     })
 
@@ -179,7 +221,7 @@ describe('createCachedAaplIncomeStatementLoader', () => {
     expect(JSON.stringify(first)).not.toContain(userAgent)
   })
 
-  it('waits for Retry-After after a 429 response', async () => {
+  it('fails fast during a Retry-After cooldown and resumes after it expires', async () => {
     let currentTime = 0
     const sleep = vi.fn(async (milliseconds: number) => {
       currentTime += milliseconds
@@ -204,13 +246,53 @@ describe('createCachedAaplIncomeStatementLoader', () => {
       sleep,
     })
 
-    await expect(load('Equity Research app research@example.com')).rejects.toBeInstanceOf(
-      SecRateLimitError,
-    )
+    await expect(
+      load('Equity Research app research@example.com'),
+    ).rejects.toMatchObject({
+      name: 'SecRateLimitError',
+      retryAfterSeconds: 3,
+    })
+    await expect(
+      load('Equity Research app research@example.com'),
+    ).rejects.toBeInstanceOf(SecRateLimitError)
+
+    expect(sleep).not.toHaveBeenCalled()
+
+    currentTime = 3000
     const response = await load('Equity Research app research@example.com')
 
     expect(response.years).toHaveLength(5)
-    expect(sleep).toHaveBeenCalledWith(3000)
+    expect(sleep).not.toHaveBeenCalled()
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the one-second spacing between ordinary upstream requests', async () => {
+    let currentTime = 0
+    const sleep = vi.fn(async (milliseconds: number) => {
+      currentTime += milliseconds
+    })
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(snapshot), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+    const load = createCachedAaplIncomeStatementLoader({
+      fetchImpl,
+      now: () => currentTime,
+      sleep,
+    })
+
+    await expect(
+      load('Equity Research app research@example.com'),
+    ).rejects.toThrow('SEC Company Facts returned HTTP 503.')
+    const response = await load('Equity Research app research@example.com')
+
+    expect(response.years).toHaveLength(5)
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(1000)
     expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 })

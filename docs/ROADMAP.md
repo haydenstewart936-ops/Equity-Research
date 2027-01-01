@@ -11,7 +11,7 @@
 - [x] Add an illustrative five-year DCF calculator with WACC, terminal value, and sensitivity analysis.
 - [x] Add company name/ticker search with a no-results state.
 - [x] Add two more fictional sample companies and run statement checks across all three.
-- [ ] Deploy the app to Vercel.
+- [x] Deploy the app to Vercel.
 
 ## Later
 

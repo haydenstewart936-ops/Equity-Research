@@ -238,8 +238,14 @@ export function createCachedAaplIncomeStatementLoader(
     if (inFlight) return inFlight
 
     const request = (async () => {
-      const waitUntil = Math.max(nextUpstreamRequestAt, rateLimitedUntil)
-      const waitMilliseconds = Math.max(0, waitUntil - now())
+      const currentTime = now()
+      if (rateLimitedUntil > currentTime) {
+        throw new SecRateLimitError(
+          Math.ceil((rateLimitedUntil - currentTime) / 1000),
+        )
+      }
+
+      const waitMilliseconds = Math.max(0, nextUpstreamRequestAt - currentTime)
       if (waitMilliseconds > 0) await sleep(waitMilliseconds)
 
       nextUpstreamRequestAt = now() + MIN_UPSTREAM_INTERVAL_MS
