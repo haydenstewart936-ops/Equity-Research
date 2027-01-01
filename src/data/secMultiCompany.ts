@@ -22,6 +22,7 @@ import type {
   SecMultiCompanySource,
   SecMultiCompanyValue,
   SecTickerSearchMatch,
+  SecMultiCompanyValuationInputsResponse,
 } from '../types/secMultiCompany'
 
 export const SEC_SEARCH_MIN_QUERY_LENGTH = 2
@@ -292,6 +293,85 @@ export function isValidMultiCompanyIncomeStatementResponse(
   )
 }
 
+function isValidIndustry(data: unknown): boolean {
+  return (
+    isPlainObject(data) &&
+    (data.sicCode === null ||
+      (isNonEmptyString(data.sicCode) && /^\d{4}$/.test(data.sicCode))) &&
+    (data.sicDescription === null || typeof data.sicDescription === 'string') &&
+    (data.dcfEligibility === 'eligible' ||
+      data.dcfEligibility === 'bank' ||
+      data.dcfEligibility === 'insurer' ||
+      data.dcfEligibility === 'reit' ||
+      data.dcfEligibility === 'unknown')
+  )
+}
+
+function isValidDilutedShares(data: unknown): boolean {
+  if (!isPlainObject(data)) return false
+  const { value, unit, source } = data
+  if (value === null) {
+    return (
+      (unit === null || unit === 'shares') &&
+      (source === null || isValidMultiCompanySource(source))
+    )
+  }
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    unit === 'shares' &&
+    (source === null || isValidMultiCompanySource(source))
+  )
+}
+
+function isValidSharesOutstanding(data: unknown): boolean {
+  if (!isPlainObject(data)) return false
+  const { value, unit, source } = data
+  if (value === null) {
+    return (
+      (unit === null || unit === 'shares') &&
+      (source === null || isValidMultiCompanyInstantSource(source))
+    )
+  }
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    unit === 'shares' &&
+    (source === null || isValidMultiCompanyInstantSource(source))
+  )
+}
+
+export function isValidMultiCompanyValuationInputsResponse(
+  data: unknown,
+): data is SecMultiCompanyValuationInputsResponse {
+  if (!isPlainObject(data)) return false
+  return (
+    isNonEmptyString(data.ticker) &&
+    isNonEmptyString(data.cik) &&
+    isNonEmptyString(data.companyName) &&
+    typeof data.fiscalYear === 'number' &&
+    Number.isInteger(data.fiscalYear) &&
+    isNonEmptyString(data.periodEnd) &&
+    formatSecDate(data.periodEnd) !== 'Unavailable' &&
+    isValidIndustry(data.industry) &&
+    isValidMultiCompanyValue(data.revenue) &&
+    isValidMultiCompanyValue(data.operatingIncome) &&
+    isValidMultiCompanyValue(data.incomeBeforeTaxes) &&
+    isValidMultiCompanyValue(data.incomeTaxExpense) &&
+    isValidMultiCompanyValue(data.netIncome) &&
+    isValidMultiCompanyValue(data.operatingCashFlow) &&
+    isValidMultiCompanyValue(data.capitalExpenditures) &&
+    isValidMultiCompanyValue(data.depreciationAndAmortization) &&
+    isValidMultiCompanyInstantValue(data.cashAndCashEquivalents) &&
+    isValidMultiCompanyInstantValue(data.shortTermInvestments) &&
+    isValidMultiCompanyInstantValue(data.noncurrentMarketableSecurities) &&
+    isValidMultiCompanyDebtValue(data.shortTermDebt) &&
+    isValidMultiCompanyDebtValue(data.longTermDebt) &&
+    isValidDilutedShares(data.dilutedShares) &&
+    isValidSharesOutstanding(data.sharesOutstanding)
+  )
+}
+
 function adaptValue(metric: SecMultiCompanyValue): SecIncomeStatementValue {
   if (!metric.source) {
     return {
@@ -394,6 +474,20 @@ export async function fetchSecCompanyCashFlow(
     `/api/sec/${encodeURIComponent(normalized)}/cash-flow`,
     'cash flow statement',
     isValidMultiCompanyCashFlowResponse,
+    options,
+  )
+}
+
+export async function fetchSecCompanyValuationInputs(
+  ticker: string,
+  options: FetchSecOptions = {},
+): Promise<SecMultiCompanyValuationInputsResponse> {
+  const normalized = normalizeSecRouteTicker(ticker) ?? ticker.trim().toUpperCase()
+
+  return fetchSecJson(
+    `/api/sec/${encodeURIComponent(normalized)}/valuation-inputs`,
+    'valuation inputs',
+    isValidMultiCompanyValuationInputsResponse,
     options,
   )
 }

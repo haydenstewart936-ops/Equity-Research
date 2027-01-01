@@ -485,6 +485,23 @@ describe('multi-company SEC statement parsers', () => {
     expect(microsoft).toMatchObject({
       fiscalYear: 2026,
       periodEnd: '2026-06-30',
+      noncurrentMarketableSecurities: {
+        value: 35_000_000_000,
+        unit: 'USD',
+        source: { tag: 'MarketableSecuritiesNoncurrent' },
+      },
+      incomeBeforeTaxes: {
+        value: 125_000_000_000,
+        unit: 'USD',
+        source: {
+          tag: 'IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest',
+        },
+      },
+      incomeTaxExpense: {
+        value: 15_000_000_000,
+        unit: 'USD',
+        source: { tag: 'IncomeTaxExpenseBenefit' },
+      },
       revenue: { value: 300_000_000_000, unit: 'USD' },
       operatingCashFlow: { value: 140_000_000_000, unit: 'USD' },
       capitalExpenditures: { value: -30_000_000_000, unit: 'USD' },
@@ -498,6 +515,11 @@ describe('multi-company SEC statement parsers', () => {
         unit: 'shares',
         source: { tag: 'dei:EntityCommonStockSharesOutstanding' },
       },
+      industry: {
+        sicCode: null,
+        sicDescription: null,
+        dcfEligibility: 'unknown',
+      },
     })
     expect(walmart?.dilutedShares).toEqual({
       value: null,
@@ -510,6 +532,35 @@ describe('multi-company SEC statement parsers', () => {
       source: { tag: 'dei:EntityCommonStockSharesOutstanding' },
     })
     expect(walmart?.sharesOutstanding.source).not.toHaveProperty('periodStart')
+    expect(walmart?.noncurrentMarketableSecurities).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
+  })
+
+  it('keeps pretax and tax facts null when the annual duration facts are absent', () => {
+    const changed = structuredClone(snapshots.MSFT)
+    delete changed.facts['us-gaap']?.IncomeTaxExpenseBenefit
+    delete changed.facts['us-gaap']
+      ?.IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest
+
+    const valuation = parseSecMultiCompanyValuationInputs(
+      changed,
+      'MSFT',
+      '0000789019',
+    )
+
+    expect(valuation.incomeBeforeTaxes).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
+    expect(valuation.incomeTaxExpense).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
   })
 
   it('keeps DCF dollar inputs on fiscal year-end when DEI shares use a later cover date', () => {

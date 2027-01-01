@@ -20,10 +20,10 @@
 - [x] Deduplicate shared SEC chart and data helpers (`src/data/secShared.ts`, `src/components/SecChartParts.tsx`) and update `docs/formulas.md`.
 - [x] Add a **Real SEC EDGAR companies** comparison mode on `/compare?mode=sec&tickers=...` supporting 2–4 public companies, quick-add chips (`AAPL`, `MSFT`, `WMT`, `NVDA`), exact period-end dates, and a margin comparison chart.
 - [x] Add an interactive **DCF valuation** tab on `/sec/AAPL` pre-filled from Apple's audited latest 10-K, with user-entered market price, SEC-sourced weighted-average diluted shares and filing source, 5-year UFCF forecast, EV-to-equity bridge, and 5 × 5 sensitivity table.
+- [x] Add a source-linked, blank-by-default DCF tab for eligible `/sec/:ticker` companies, with SEC valuation inputs and explicit exclusions for banks, insurers, REITs, and unclassified issuers.
 
 ## Later
 
-- [ ] Expand the DCF tab to additional public SEC EDGAR tickers beyond Apple.
 - [ ] Integrate live market quotes (with appropriate licensing/server proxying).
 - [ ] Save research and custom DCF assumptions with Supabase.
 - [ ] Add AI-assisted filing summaries and analysis.

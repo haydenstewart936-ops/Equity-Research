@@ -115,6 +115,20 @@ Illustrative DCF defaults are specific to each sample-company ticker. Reset rest
 
 The 5 × 5 sensitivity table changes WACC and terminal growth independently by -1%, -0.5%, 0%, +0.5%, and +1% from their base assumptions. A cell is N/M when its terminal growth is greater than or equal to its WACC.
 
+### Dynamic SEC-company DCF inputs
+
+The `/sec/:ticker` DCF tab reuses the same five-year UFCF, WACC, terminal-value, enterprise-to-equity, and sensitivity formulas. Its SEC-backed baseline uses the latest annual period:
+
+- **Operating margin** = SEC operating income / SEC revenue.
+- **Effective tax rate** = SEC income tax expense / SEC income before taxes, only when pretax income is positive and the resulting rate is between 0% and 100%. A missing fact, tax benefit, nonpositive pretax amount, or out-of-range rate remains blank.
+- **D&A % of revenue** = SEC depreciation and amortization / SEC revenue.
+- **CapEx % of revenue** = absolute value of the SEC negative CapEx outflow / SEC revenue.
+- **Total debt** = reported short-term debt + reported long-term debt, only when both values are present.
+- **Cash and marketable securities** = cash + short-term investments + noncurrent marketable securities, only when all three values are present.
+- **Implied value per share** uses annual weighted-average diluted shares. The DEI cover-page `sharesOutstanding` count is not a substitute.
+
+SEC amounts are converted from USD to USD millions for the DCF form. Ratios display as percentages. Missing inputs remain blank, not zero. Each SEC-backed input shows its XBRL source tag, annual period, filing date, and filing link. The share price and assumptions not supplied by SEC filings are user inputs and start blank.
+
 ## SEC EDGAR derived metrics
 
 The `/sec/AAPL` page reads real SEC Company Facts XBRL data in exact USD. The display toggle converts amounts to **USD billions** (2 decimals, e.g., `$391.04B`) or **USD millions** (up to 2 decimals, e.g., `$391,035M`). Negative values and cash outflows are shown in parentheses.

@@ -33,7 +33,18 @@ describe('GET /api/sec/:ticker/valuation-inputs', () => {
       ticker: 'MSFT',
       fiscalYear: 2026,
       periodEnd: '2026-06-30',
+      industry: {
+        sicCode: '3571',
+        sicDescription: 'Electronic Computers',
+        dcfEligibility: 'eligible',
+      },
       revenue: { value: 300_000_000_000, unit: 'USD' },
+      incomeBeforeTaxes: { value: 125_000_000_000, unit: 'USD' },
+      incomeTaxExpense: { value: 15_000_000_000, unit: 'USD' },
+      noncurrentMarketableSecurities: {
+        value: 35_000_000_000,
+        unit: 'USD',
+      },
       capitalExpenditures: { value: -30_000_000_000, unit: 'USD' },
       dilutedShares: { value: 7_400_000_000, unit: 'shares' },
       sharesOutstanding: { value: null, unit: null, source: null },

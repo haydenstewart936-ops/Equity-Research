@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import { SecStatementTable } from '../components/SecStatementTable'
 import {
@@ -11,8 +12,10 @@ import {
   fetchSecCompanyBalanceSheet,
   fetchSecCompanyCashFlow,
   fetchSecCompanyIncomeStatement,
+  fetchSecCompanyValuationInputs,
   normalizeSecRouteTicker,
 } from '../data/secMultiCompany'
+import { buildSecTickerDcfDefaults } from '../lib/secTickerDcf'
 import {
   mapSecMultiCompanyBalanceSheet,
   mapSecMultiCompanyCashFlow,
@@ -21,10 +24,11 @@ import type {
   SecMultiCompanyBalanceSheetResponse,
   SecMultiCompanyCashFlowResponse,
   SecMultiCompanyIncomeStatementResponse,
+  SecMultiCompanyValuationInputsResponse,
 } from '../types/secMultiCompany'
 import { SecAaplPage } from './SecAaplPage'
 
-type StatementTabId = 'income' | 'balance' | 'cashFlow'
+type StatementTabId = 'income' | 'balance' | 'cashFlow' | 'dcf'
 
 type TickerLoadFailure =
   | {
@@ -70,6 +74,12 @@ const TAB_CONFIG: ReadonlyArray<{
     endpoint: '/api/sec/:ticker/cash-flow',
     loadingLabel: 'cash flow statement',
   },
+  {
+    id: 'dcf',
+    label: 'DCF valuation',
+    endpoint: '/api/sec/:ticker/valuation-inputs',
+    loadingLabel: 'valuation inputs',
+  },
 ]
 
 function LoadingSkeleton({ ticker, label }: { ticker: string; label: string }) {
@@ -85,6 +95,47 @@ function LoadingSkeleton({ ticker, label }: { ticker: string; label: string }) {
         <div className="h-10 w-full rounded bg-slate-100" />
       </div>
     </div>
+  )
+}
+
+function DcfUnavailableNotice({
+  data,
+}: {
+  data: SecMultiCompanyValuationInputsResponse
+}) {
+  const reason = {
+    bank: 'Banks and other banking institutions treat debt and regulatory capital differently from operating companies, so this standard enterprise-value DCF would be misleading.',
+    insurer:
+      'Insurers’ investment assets, policyholder liabilities, and regulatory capital are not modeled by this standard enterprise-value DCF.',
+    reit: 'REITs are usually analyzed with property-focused measures such as FFO/AFFO; this operating-company DCF does not model those cash flows.',
+    unknown:
+      'The SEC did not provide a usable SIC classification, so this page cannot verify that the standard operating-company DCF is appropriate.',
+    eligible: '',
+  }[data.industry.dcfEligibility]
+
+  return (
+    <section
+      className="rounded-lg border border-amber-300 bg-amber-50 p-5 text-amber-950"
+      role="status"
+    >
+      <h2 className="text-lg font-semibold">DCF model unavailable</h2>
+      <p className="mt-2 text-sm">{reason}</p>
+      <p className="mt-2 text-xs">
+        SEC SIC {data.industry.sicCode ?? 'unavailable'}
+        {data.industry.sicDescription
+          ? ` — ${data.industry.sicDescription}`
+          : ''}. Classification source:{' '}
+        <a
+          className="font-medium underline"
+          href={`https://data.sec.gov/submissions/CIK${data.cik}.json`}
+          rel="noreferrer"
+          target="_blank"
+        >
+          SEC company submissions
+        </a>
+        .
+      </p>
+    </section>
   )
 }
 
@@ -168,6 +219,10 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
     useState<TickerLoadResult<SecMultiCompanyBalanceSheetResponse> | null>(null)
   const [cashFlowResult, setCashFlowResult] =
     useState<TickerLoadResult<SecMultiCompanyCashFlowResponse> | null>(null)
+  const [valuationInputsResult, setValuationInputsResult] =
+    useState<TickerLoadResult<SecMultiCompanyValuationInputsResponse> | null>(
+      null,
+    )
   const mountedRef = useRef(true)
   const controllersRef = useRef<
     Partial<Record<StatementTabId, AbortController>>
@@ -185,7 +240,8 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
       }
       if (tab === 'income') setIncomeResult(loadingResult)
       else if (tab === 'balance') setBalanceResult(loadingResult)
-      else setCashFlowResult(loadingResult)
+      else if (tab === 'cashFlow') setCashFlowResult(loadingResult)
+      else setValuationInputsResult(loadingResult)
 
       try {
         if (tab === 'income') {
@@ -202,12 +258,19 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
           if (mountedRef.current) {
             setBalanceResult({ ticker, status: 'success', data })
           }
-        } else {
+        } else if (tab === 'cashFlow') {
           const data = await fetchSecCompanyCashFlow(ticker, {
             signal: controller.signal,
           })
           if (mountedRef.current) {
             setCashFlowResult({ ticker, status: 'success', data })
+          }
+        } else {
+          const data = await fetchSecCompanyValuationInputs(ticker, {
+            signal: controller.signal,
+          })
+          if (mountedRef.current) {
+            setValuationInputsResult({ ticker, status: 'success', data })
           }
         }
       } catch (error) {
@@ -221,7 +284,8 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
         const failure = toTickerLoadFailure(ticker, error)
         if (tab === 'income') setIncomeResult(failure)
         else if (tab === 'balance') setBalanceResult(failure)
-        else setCashFlowResult(failure)
+        else if (tab === 'cashFlow') setCashFlowResult(failure)
+        else setValuationInputsResult(failure)
       } finally {
         if (controllersRef.current[tab] === controller) {
           delete controllersRef.current[tab]
@@ -277,7 +341,9 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
         ? incomeResult
         : tab === 'balance'
           ? balanceResult
-          : cashFlowResult
+          : tab === 'cashFlow'
+            ? cashFlowResult
+            : valuationInputsResult
     if (!result || result.ticker !== ticker) void loadTab(tab)
   }
 
@@ -288,7 +354,9 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
       ? incomeResult
       : activeTab === 'balance'
         ? balanceResult
-        : cashFlowResult
+        : activeTab === 'cashFlow'
+          ? cashFlowResult
+          : valuationInputsResult
   const currentResult =
     activeResult?.ticker === ticker ? activeResult : null
   const endpoint = activeConfig.endpoint.replace(
@@ -303,7 +371,10 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
         : cashFlowResult?.ticker === ticker &&
             cashFlowResult.status === 'success'
           ? cashFlowResult.data
-          : null
+          : valuationInputsResult?.ticker === ticker &&
+              valuationInputsResult.status === 'success'
+            ? valuationInputsResult.data
+            : null
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
@@ -500,6 +571,40 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
                   unit={unit}
                 />
               )}
+
+            {activeTab === 'dcf' &&
+              valuationInputsResult?.ticker === ticker &&
+              valuationInputsResult.status === 'success' &&
+              (valuationInputsResult.data.industry.dcfEligibility ===
+              'eligible' ? (
+                <div className="space-y-4">
+                  <p className="text-xs text-slate-600">
+                    DCF eligibility is based on SEC SIC{' '}
+                    {valuationInputsResult.data.industry.sicCode}
+                    {valuationInputsResult.data.industry.sicDescription
+                      ? ` — ${valuationInputsResult.data.industry.sicDescription}`
+                      : ''}
+                    {' · '}
+                    <a
+                      className="font-medium text-emerald-800 underline"
+                      href={`https://data.sec.gov/submissions/CIK${valuationInputsResult.data.cik}.json`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      SEC company submissions
+                    </a>
+                    .
+                  </p>
+                  <SecDcfPanel
+                    defaults={buildSecTickerDcfDefaults(
+                      valuationInputsResult.data,
+                    )}
+                    kind="dynamic"
+                  />
+                </div>
+              ) : (
+                <DcfUnavailableNotice data={valuationInputsResult.data} />
+              ))}
           </div>
         </section>
       </div>
