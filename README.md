@@ -1,32 +1,29 @@
-# React + TypeScript + Vite
+﻿# Equity-Research
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Financial modelling tool for publicly traded companies. The current app uses fictional sample company data only. Its company-specific DCF defaults are illustrative assumptions that can be edited.
 
-Currently, two official plugins are available:
+## Included features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Search fictional sample companies by name or ticker.
+- Review five fiscal years of sample financial statements and financial ratios.
+- Explore a discounted cash flow (DCF) valuation with editable illustrative assumptions.
 
-## React Compiler
+## Local development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Install dependencies and start the development server:
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Run the tests and production build:
+
+```sh
+npm test
+npm run build
+```
+
+## Git files
+
+`node_modules/` and `dist/` are ignored by `.gitignore` and are not tracked in Git.
