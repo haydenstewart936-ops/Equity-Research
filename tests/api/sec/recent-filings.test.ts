@@ -33,6 +33,10 @@ describe('GET /api/sec/recent-filings', () => {
     )
     expect(body.filings[0].filingDate).toBe('2026-03-13')
     expect(body.filings.every((filing: { ticker: string }) => filing.ticker === 'WMT')).toBe(true)
+    expect(
+      body.filings.find((filing: { form: string }) => filing.form === '8-K')
+        .items,
+    ).toEqual(['2.02', '9.01'])
     expect(calls).toHaveLength(2)
   })
 

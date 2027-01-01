@@ -33,7 +33,15 @@ export function secFilingsFetch(
       if (options.submissionResponse) {
         return options.submissionResponse(cik)
       }
-      return Response.json({ ...secFilingsSample, cik: Number(cik) })
+      const recent = secFilingsSample.filings.recent
+      const items = recent.items.map((filingItems) =>
+        Array.isArray(filingItems) ? [...filingItems] : filingItems,
+      )
+      return Response.json({
+        ...secFilingsSample,
+        cik: Number(cik),
+        filings: { recent: { ...recent, items } },
+      })
     }
 
     return new Response(null, { status: 404 })

@@ -24,7 +24,7 @@ type TestSubmissions = {
       primaryDocument: string[]
       reportDate?: string[]
       primaryDocDescription?: string[]
-      items?: string[]
+      items?: Array<string | string[]>
     }
   }
 }
@@ -56,6 +56,13 @@ describe('parseSecSubmissionsFilings', () => {
       '/xslF345X05/wmt-20260309.xml',
     )
     expect(filings.filter((filing) => filing.isInsiderForm)).toHaveLength(2)
+    expect(filings.find((filing) => filing.form === '8-K')?.items).toEqual([
+      '2.02',
+      '9.01',
+    ])
+    expect(filings.find((filing) => filing.form === '8-K/A')?.items).toEqual([
+      '8.01',
+    ])
     expect(filings.find((filing) => filing.form === '4')?.items).toBeNull()
   })
 

@@ -98,6 +98,15 @@ function optionalText(value: unknown): string | null {
   return text.length > 0 ? text : null
 }
 
+function optionalStringArray(value: unknown): string[] | null {
+  const values = Array.isArray(value) ? value : [value]
+  const nonEmptyStrings = values.flatMap((item) => {
+    const text = optionalText(item)
+    return text ? [text] : []
+  })
+  return nonEmptyStrings.length > 0 ? nonEmptyStrings : null
+}
+
 function isSafePrimaryDocument(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 255) return false
   const segments = value.split('/')
@@ -213,7 +222,9 @@ export function parseSecSubmissionsFilings(
       Array.isArray(primaryDocDescription)
         ? optionalText(primaryDocDescription[index])
         : null
-    const itemsValue = Array.isArray(items) ? optionalText(items[index]) : null
+    const itemsValue = Array.isArray(items)
+      ? optionalStringArray(items[index])
+      : null
 
     rows.push({
       ticker,

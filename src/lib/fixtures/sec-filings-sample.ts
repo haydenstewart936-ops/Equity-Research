@@ -49,7 +49,7 @@ export const secFilingsSample = {
         'Current report amendment',
         'Registration statement',
       ],
-      items: ['', '2.02', '', '', '', '8.01', ''],
+      items: [[], ['2.02', '9.01'], [], [], [], '8.01', []],
     },
   },
 } as const

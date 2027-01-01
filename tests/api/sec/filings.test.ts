@@ -39,9 +39,24 @@ describe('GET /api/sec/:ticker/filings', () => {
       companyName: 'Walmart Inc.',
       form: '4',
       isInsiderForm: true,
+      items: null,
       filingUrl:
         'https://www.sec.gov/Archives/edgar/data/104169/000010416926000053/xslF345X05/wmt-20260309.xml',
     })
+  })
+
+  it('returns all listed 8-K item codes as a string array', async () => {
+    vi.stubEnv('SEC_USER_AGENT', filingsTestUserAgent)
+    const handler = await importHandler(secFilingsFetch())
+    const response = await handler.fetch(
+      new Request(
+        'http://localhost/api/sec/WMT/filings?form=8-K&limit=1',
+      ),
+    )
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.filings[0].items).toEqual(['2.02', '9.01'])
   })
 
   it('returns 400 for malformed tickers, unsupported forms, and invalid limits', async () => {

@@ -7,7 +7,7 @@ export interface SecFilingFeedItem {
   reportDate: string | null
   primaryDocument: string
   primaryDocDescription: string | null
-  items: string | null
+  items: string[] | null
   filingUrl: string
   isInsiderForm: boolean
 }
