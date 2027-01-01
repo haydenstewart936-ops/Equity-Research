@@ -17,5 +17,10 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["api/**/*.ts", "src/lib/secCompanyFacts.ts", "src/types/sec.ts"]
+  "include": [
+    "api/**/*.ts",
+    "src/lib/secCompanyFacts.ts",
+    "src/lib/secCompanyStatements.ts",
+    "src/types/sec.ts"
+  ]
 }
