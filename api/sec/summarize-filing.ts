@@ -1,6 +1,7 @@
 import {
   isAllowedSecFilingUrl,
   FilingSummaryRateLimitError,
+  FilingSummaryUpstreamError,
   loadFilingSummary,
 } from '../../src/lib/filingSummary.js'
 import type { FilingSummaryRequest } from '../../src/types/filingSummary.js'
@@ -110,7 +111,12 @@ export default {
         )
       }
 
-      return errorResponse('Unable to summarize SEC filing.', 502)
+      return errorResponse(
+        error instanceof FilingSummaryUpstreamError
+          ? error.message
+          : 'Unable to summarize SEC filing.',
+        502,
+      )
     }
   },
 }

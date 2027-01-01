@@ -13,6 +13,8 @@ const MAX_CACHE_ENTRIES = 50
 const MAX_DOWNLOAD_BYTES = 2_000_000
 const MAX_FILING_TEXT_CHARS = 25_000
 
+export type FilingSummaryUpstreamStage = 'sec' | 'gemini'
+
 export interface FilingSummaryClientOptions {
   fetchImpl?: typeof fetch
   now?: () => number
@@ -20,6 +22,19 @@ export interface FilingSummaryClientOptions {
   maxCacheEntries?: number
   maxDownloadBytes?: number
   maxTextChars?: number
+}
+
+export class FilingSummaryUpstreamError extends Error {
+  readonly stage: FilingSummaryUpstreamStage
+
+  constructor(
+    stage: FilingSummaryUpstreamStage,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'FilingSummaryUpstreamError'
+    this.stage = stage
+  }
 }
 
 export class FilingSummaryRateLimitError extends Error {
@@ -209,17 +224,26 @@ function parseGeminiSummary(payload: unknown): {
   keyPoints: string[]
 } {
   if (!isRecord(payload) || !Array.isArray(payload.candidates)) {
-    throw new Error('Gemini returned invalid summary data.')
+    throw new FilingSummaryUpstreamError(
+      'gemini',
+      'Gemini returned invalid summary data.',
+    )
   }
 
   const candidate = payload.candidates[0]
   if (!isRecord(candidate) || !isRecord(candidate.content)) {
-    throw new Error('Gemini returned invalid summary data.')
+    throw new FilingSummaryUpstreamError(
+      'gemini',
+      'Gemini returned invalid summary data.',
+    )
   }
 
   const parts = candidate.content.parts
   if (!Array.isArray(parts)) {
-    throw new Error('Gemini returned invalid summary data.')
+    throw new FilingSummaryUpstreamError(
+      'gemini',
+      'Gemini returned invalid summary data.',
+    )
   }
 
   const responseText = parts
@@ -228,11 +252,20 @@ function parseGeminiSummary(payload: unknown): {
     )
     .join('')
 
+  const trimmedResponseText = responseText.trim()
+  const fencedResponse = trimmedResponseText.match(
+    /^```(?:json)?\s*([\s\S]*?)\s*```$/i,
+  )
+  const jsonText = fencedResponse?.[1] ?? trimmedResponseText
+
   let result: unknown
   try {
-    result = JSON.parse(responseText)
+    result = JSON.parse(jsonText)
   } catch {
-    throw new Error('Gemini returned invalid summary JSON.')
+    throw new FilingSummaryUpstreamError(
+      'gemini',
+      'Gemini returned invalid summary JSON.',
+    )
   }
 
   if (
@@ -244,7 +277,10 @@ function parseGeminiSummary(payload: unknown): {
       (keyPoint) => typeof keyPoint === 'string' && keyPoint.trim().length > 0,
     )
   ) {
-    throw new Error('Gemini returned invalid summary data.')
+    throw new FilingSummaryUpstreamError(
+      'gemini',
+      'Gemini returned invalid summary data.',
+    )
   }
 
   return {
@@ -277,16 +313,24 @@ async function requestFilingText(
       signal: AbortSignal.timeout(15_000),
     })
   } catch {
-    throw new Error('SEC filing request failed.')
+    throw new FilingSummaryUpstreamError('sec', 'SEC filing request failed.')
   }
 
   if (response.status === 429) throw rateLimitError(response, now())
-  if (!response.ok) throw new Error('SEC filing request failed.')
+  if (!response.ok) {
+    throw new FilingSummaryUpstreamError(
+      'sec',
+      `SEC filing request failed (HTTP ${response.status}).`,
+    )
+  }
 
   try {
     return await readBoundedResponseText(response, maxDownloadBytes)
   } catch {
-    throw new Error('SEC filing download failed.')
+    throw new FilingSummaryUpstreamError(
+      'sec',
+      'SEC filing download failed.',
+    )
   }
 }
 
@@ -320,17 +364,28 @@ async function requestGeminiSummary(
       signal: AbortSignal.timeout(25_000),
     })
   } catch {
-    throw new Error('Gemini summary request failed.')
+    throw new FilingSummaryUpstreamError(
+      'gemini',
+      'Gemini summary request failed.',
+    )
   }
 
   if (response.status === 429) throw rateLimitError(response, now())
-  if (!response.ok) throw new Error('Gemini summary request failed.')
+  if (!response.ok) {
+    throw new FilingSummaryUpstreamError(
+      'gemini',
+      `Gemini summary request failed (HTTP ${response.status}).`,
+    )
+  }
 
   let payload: unknown
   try {
     payload = await response.json()
   } catch {
-    throw new Error('Gemini returned invalid response JSON.')
+    throw new FilingSummaryUpstreamError(
+      'gemini',
+      'Gemini returned invalid response JSON.',
+    )
   }
 
   return parseGeminiSummary(payload)
@@ -389,7 +444,12 @@ export function createCachedFilingSummaryClient(
         maxTextChars,
         downloaded.truncated,
       )
-      if (!extracted.text) throw new Error('SEC filing contained no readable text.')
+      if (!extracted.text) {
+        throw new FilingSummaryUpstreamError(
+          'sec',
+          'SEC filing contained no readable text.',
+        )
+      }
 
       const generated = await requestGeminiSummary(
         fetchImpl,
