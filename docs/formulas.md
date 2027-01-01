@@ -71,6 +71,14 @@ The fictional sample-company dataset and calculation modules remain in the repos
 
 Negative growth, margins, EPS, ROE, ROIC, and free cash flow remain numeric negative results when their inputs make the metric meaningful. N/M is used when a denominator is zero or unsuitable; it is also used for ROIC when pre-tax income is zero or negative or when the tax rate is outside 0% to 100%. N/A means needed prior-year data is missing.
 
+## Market valuation
+
+These helpers return raw numbers, `null` for unavailable or invalid inputs, or `N/M` for a trailing P/E that is not meaningful. Formatting and rounding belong in the UI. Use matching currency units for market capitalization and net income; for example, a share price in USD multiplied by diluted shares in millions produces market capitalization in USD millions.
+
+- **Market capitalization (Market Cap)** = share price × diluted shares outstanding. Both inputs must be present, finite, and greater than zero.
+- **Trailing price-to-earnings ratio (Trailing P/E)** = market capitalization / net income. A zero or negative net income returns **N/M** rather than a misleading or negative P/E. Missing or non-finite inputs, or a nonpositive market capitalization, return `null`.
+- **Enterprise value (EV)** = market capitalization + total debt − cash and marketable securities. The market capitalization must be positive, and all three inputs must be present and finite. A company with more cash and marketable securities than debt can have an EV below its market capitalization.
+
 ## Discounted cash flow (DCF)
 
 The sample DCF is valued at the end of FY 2025 and forecasts FY 2026 through FY 2030. Forecast amounts are USD millions. Rates are entered as percentages in the form and converted to decimal rates for calculations. Calculations use full JavaScript number precision; rounding is for display only.

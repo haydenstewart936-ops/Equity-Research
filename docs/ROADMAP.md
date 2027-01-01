@@ -19,12 +19,16 @@
 - [x] Add a source-linked, blank-by-default DCF tab for eligible `/sec/:ticker` companies, with SEC valuation inputs and explicit exclusions for banks, insurers, REITs, and unclassified issuers.
 - [x] Apply the compact editorial olive theme and apply route-level code splitting (`React.lazy()` and `<Suspense>`).
 - [x] Remove fictional sample companies from the live UI and add a persistent editorial olive top header (`SiteHeader.tsx`) with quick ticker-jump navigation.
+- [x] Add the Option B research layout with a compact notes drawer.
+- [x] Add a dedicated Settings page with About this tool and Creator sections.
 - [x] Add RFC-4180 CSV export (with formula-injection protection) across all three financial statement tables (`/sec/AAPL` and `/sec/:ticker`).
 - [x] Add local-first saved research storage and UI components (`src/data/savedResearch.ts`, `WatchlistButton.tsx`, `WatchlistSection.tsx`, `ResearchNotesCard.tsx`) backed by browser `localStorage`.
+- [x] Add a cached SEC filings feed for one company or featured tickers, and a lazy-loaded Filings tab on `/sec/AAPL` and `/sec/:ticker`.
+- [x] Add the cached Finnhub market quote API (`GET /api/market/quote`) with server-side API-key handling.
 - [x] Upgrade `/compare` with a Revenue comparison Recharts bar chart alongside Operating margin vs. Net profit margin, RFC-4180 CSV export, and a Copy link button for shareable URLs.
 
 ## Later
 
 - [ ] Sync watchlists, research notes, and saved DCF assumptions to the cloud with Supabase.
-- [ ] Integrate licensed market quotes (with server proxying).
+- [ ] Display market quotes in the company research pages using the server-side quote API.
 - [ ] Add AI-assisted filing summaries and analysis.
