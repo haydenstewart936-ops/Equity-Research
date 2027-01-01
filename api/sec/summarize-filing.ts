@@ -3,6 +3,7 @@ import {
   FilingSummaryRateLimitError,
   FilingSummaryUpstreamError,
   loadFilingSummary,
+  resolveGeminiModel,
 } from '../../src/lib/filingSummary.js'
 import type { FilingSummaryRequest } from '../../src/types/filingSummary.js'
 
@@ -99,8 +100,18 @@ export default {
       )
     }
 
+    let model: string
     try {
-      const summary = await loadFilingSummary(userAgent, apiKey, body)
+      model = resolveGeminiModel(process.env.GEMINI_MODEL)
+    } catch {
+      return errorResponse(
+        'Server configuration has an invalid GEMINI_MODEL.',
+        500,
+      )
+    }
+
+    try {
+      const summary = await loadFilingSummary(userAgent, apiKey, body, model)
       return Response.json(summary, { headers: SUCCESS_HEADERS })
     } catch (error) {
       if (error instanceof FilingSummaryRateLimitError) {
