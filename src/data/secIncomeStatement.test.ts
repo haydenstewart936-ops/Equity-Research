@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  buildSecChartData,
   fetchAaplIncomeStatement,
   formatSecDate,
   formatSecPeriodRange,
@@ -241,6 +242,31 @@ describe('mapSecIncomeStatement', () => {
     })
   })
 
+  it('keeps separate filing rows when same year and accession have differing period dates', () => {
+    const sample = makeSampleResponse()
+    const fy2024 = sample.years[0]
+    fy2024.operatingIncome = {
+      ...fy2024.operatingIncome,
+      source: {
+        ...fy2024.operatingIncome.source!,
+        period: { start: '2023-09-30', end: '2024-09-28' },
+      },
+    }
+
+    const mapped = mapSecIncomeStatement(sample, 'billions')
+    const fy2024Filings = mapped.filings.filter(
+      (filing) => filing.fiscalYear === 2024,
+    )
+
+    expect(fy2024Filings).toHaveLength(2)
+    expect(fy2024Filings.map((filing) => filing.periodLabel)).toEqual([
+      'Oct 1, 2023 – Sep 28, 2024',
+      'Sep 30, 2023 – Sep 28, 2024',
+    ])
+    expect(fy2024Filings[0].metrics).toEqual(['Revenue'])
+    expect(fy2024Filings[1].metrics).toEqual(['Operating income'])
+  })
+
   it('caps displayed periods to the five most recent fiscal years', () => {
     const sample = makeSampleResponse()
     const baseYear = sample.years[0]
@@ -342,5 +368,139 @@ describe('fetchAaplIncomeStatement', () => {
     await expect(
       fetchAaplIncomeStatement({ fetchImpl: wrongShapeFetch }),
     ).rejects.toMatchObject({ kind: 'invalid-response', status: 200 })
+  })
+
+  it('rejects malformed year rows inside the years array', async () => {
+    const valid = makeSampleResponse()
+    const baseYear = valid.years[0]
+
+    const malformedPayloads: unknown[] = [
+      { ...valid, years: [null] },
+      { ...valid, years: [{ ...baseYear, fiscalYear: 2024.5 }] },
+      { ...valid, years: [{ ...baseYear, periodEnd: '2024-02-31' }] },
+      { ...valid, years: [{ ...baseYear, revenue: null }] },
+      {
+        ...valid,
+        years: [{ ...baseYear, operatingIncome: { value: '123', unit: 'USD', source: null } }],
+      },
+      {
+        ...valid,
+        years: [{ ...baseYear, netIncome: { value: 100, unit: null, source: null } }],
+      },
+      {
+        ...valid,
+        years: [{ ...baseYear, revenue: { value: 100, unit: 'EUR', source: null } }],
+      },
+      {
+        ...valid,
+        years: [
+          {
+            ...baseYear,
+            revenue: {
+              value: 100,
+              unit: 'USD',
+              source: {
+                ...baseYear.revenue.source!,
+                form: '10-Q',
+              },
+            },
+          },
+        ],
+      },
+      {
+        ...valid,
+        years: [
+          {
+            ...baseYear,
+            revenue: {
+              value: 100,
+              unit: 'USD',
+              source: {
+                ...baseYear.revenue.source!,
+                period: { start: '', end: '2024-09-28' },
+              },
+            },
+          },
+        ],
+      },
+    ]
+
+    for (const payload of malformedPayloads) {
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(Response.json(payload))
+      await expect(
+        fetchAaplIncomeStatement({ fetchImpl }),
+      ).rejects.toMatchObject({ kind: 'invalid-response', status: 200 })
+    }
+  })
+})
+
+describe('buildSecChartData', () => {
+  it('scales values in billions and millions and preserves null (never 0)', () => {
+    const sample = makeSampleResponse()
+
+    const billions = buildSecChartData(sample, 'billions')
+    expect(billions).toEqual([
+      {
+        fiscalYear: 2023,
+        fiscalYearLabel: 'FY2023',
+        periodEndLabel: 'Sep 30, 2023',
+        revenue: 383.29,
+        operatingIncome: 114.3,
+        netIncome: 97,
+      },
+      {
+        fiscalYear: 2024,
+        fiscalYearLabel: 'FY2024',
+        periodEndLabel: 'Sep 28, 2024',
+        revenue: 391.04,
+        operatingIncome: 123.22,
+        netIncome: null,
+      },
+    ])
+
+    const millions = buildSecChartData(sample, 'millions')
+    expect(millions[0].revenue).toBe(383285)
+    expect(millions[1].operatingIncome).toBe(123216)
+    expect(millions[1].netIncome).toBeNull()
+  })
+
+  it('keeps actual zero as 0, avoids -0, and preserves negative values', () => {
+    const sample = makeSampleResponse()
+    sample.years[0] = {
+      ...sample.years[0],
+      revenue: { value: 0, unit: 'USD', source: null },
+      operatingIncome: { value: -1, unit: 'USD', source: null },
+      netIncome: { value: -2_500_000_000, unit: 'USD', source: null },
+    }
+
+    const billions = buildSecChartData(sample, 'billions')
+    expect(billions[1].revenue).toBe(0)
+    expect(Object.is(billions[1].operatingIncome, 0)).toBe(true)
+    expect(billions[1].netIncome).toBe(-2.5)
+  })
+
+  it('caps chart data to the five most recent fiscal years sorted ascending', () => {
+    const sample = makeSampleResponse()
+    const baseYear = sample.years[0]
+    const sevenYears = [2024, 2019, 2022, 2018, 2023, 2020, 2021].map((year) => ({
+      ...baseYear,
+      fiscalYear: year,
+      periodEnd: `${year}-09-28`,
+    }))
+
+    const chartData = buildSecChartData(
+      makeSampleResponse({ years: sevenYears }),
+      'billions',
+    )
+
+    expect(chartData.map((point) => point.fiscalYearLabel)).toEqual([
+      'FY2020',
+      'FY2021',
+      'FY2022',
+      'FY2023',
+      'FY2024',
+    ])
   })
 })
