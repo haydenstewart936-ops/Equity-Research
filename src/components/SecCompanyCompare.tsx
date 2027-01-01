@@ -12,13 +12,17 @@ import {
   YAxis,
 } from 'recharts'
 import {
+  buildSecCompareCsvFilename,
   buildSecCompareMarginChartData,
+  buildSecCompareRevenueChartData,
+  compareSnapshotsToCsv,
   extractLatestCompareMetrics,
   SEC_COMPARE_MAX_TICKERS,
   SEC_COMPARE_MIN_TICKERS,
   SEC_COMPARE_QUICK_ADD_TICKERS,
   type SecCompareCompanySnapshot,
   type SecCompareMarginChartPoint,
+  type SecCompareRevenueChartPoint,
 } from '../data/secCompare'
 import {
   SecFetchError,
@@ -30,11 +34,13 @@ import {
   searchSecCompanies,
   shouldRunSecSearch,
 } from '../data/secMultiCompany'
+import { formatSecAxisTick } from '../data/secShared'
 import type {
   SecMultiCompanyIncomeStatementResponse,
   SecTickerSearchMatch,
 } from '../types/secMultiCompany'
-import { RoundedBarShape } from './SecChartParts'
+import { ExportCsvButton } from './ExportCsvButton'
+import { RoundedBarShape, SecChartTooltip } from './SecChartParts'
 
 interface SecCompanyCompareProps {
   tickers: string[]
@@ -50,6 +56,10 @@ type TickerFetchState =
 const MARGIN_SERIES = [
   { key: 'operatingMarginPercent', label: 'Operating margin', color: '#3F5A36' },
   { key: 'netMarginPercent', label: 'Net margin', color: '#7A8F71' },
+] as const
+
+const REVENUE_SERIES = [
+  { key: 'revenue', label: 'Revenue', color: '#3F5A36' },
 ] as const
 
 function MarginTooltip({
@@ -135,6 +145,9 @@ export function SecCompanyCompare({
 }: SecCompanyCompareProps) {
   const [unit, setUnit] = useState<SecDisplayUnit>('billions')
   const [searchQuery, setSearchQuery] = useState('')
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>(
+    'idle',
+  )
   const [searchState, setSearchState] = useState<{
     query: string
     matches: SecTickerSearchMatch[]
@@ -146,12 +159,58 @@ export function SecCompanyCompare({
 
   const mountedRef = useRef(true)
   const inFlightRef = useRef<Set<string>>(new Set())
+  const copyTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
     }
+  }, [])
+
+  const handleCopyLink = useCallback(async () => {
+    const url = window.location.href
+    let copied = false
+
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url)
+        copied = true
+      } catch {
+        copied = false
+      }
+    }
+
+    if (!copied) {
+      try {
+        const textarea = document.createElement('textarea')
+        textarea.value = url
+        textarea.setAttribute('readonly', '')
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        copied = document.execCommand('copy')
+        document.body.removeChild(textarea)
+      } catch {
+        copied = false
+      }
+    }
+
+    if (!mountedRef.current) return
+    setCopyStatus(copied ? 'copied' : 'error')
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      if (mountedRef.current) {
+        setCopyStatus('idle')
+      }
+      copyTimerRef.current = null
+    }, 2000)
   }, [])
 
   const fetchTicker = useCallback(async (ticker: string) => {
@@ -283,6 +342,10 @@ export function SecCompanyCompare({
     () => buildSecCompareMarginChartData(snapshots),
     [snapshots],
   )
+  const revenueChartData = useMemo(
+    () => buildSecCompareRevenueChartData(snapshots, unit),
+    [snapshots, unit],
+  )
   const hasAnyChartValue = chartData.some(
     (point) =>
       point.operatingMarginPercent !== null || point.netMarginPercent !== null,
@@ -290,6 +353,12 @@ export function SecCompanyCompare({
   const hasMissingChartValue = chartData.some(
     (point) =>
       point.operatingMarginPercent === null || point.netMarginPercent === null,
+  )
+  const hasAnyRevenueValue = revenueChartData.some(
+    (point) => point.revenue !== null,
+  )
+  const hasMissingRevenueValue = revenueChartData.some(
+    (point) => point.revenue === null,
   )
 
   const canAddMore = tickers.length < SEC_COMPARE_MAX_TICKERS
@@ -309,34 +378,57 @@ export function SecCompanyCompare({
               Select {SEC_COMPARE_MIN_TICKERS}–{SEC_COMPARE_MAX_TICKERS} SEC EDGAR companies to compare. Selections are saved in the URL.
             </p>
           </div>
-          <div
-            aria-label="Currency display unit"
-            className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 text-sm"
-            role="group"
-          >
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              aria-label="Currency display unit"
+              className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 text-sm"
+              role="group"
+            >
+              <button
+                aria-pressed={unit === 'billions'}
+                className={`rounded px-3 py-1.5 font-medium transition-colors ${
+                  unit === 'billions'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                onClick={() => setUnit('billions')}
+                type="button"
+              >
+                USD billions
+              </button>
+              <button
+                aria-pressed={unit === 'millions'}
+                className={`rounded px-3 py-1.5 font-medium transition-colors ${
+                  unit === 'millions'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                onClick={() => setUnit('millions')}
+                type="button"
+              >
+                USD millions
+              </button>
+            </div>
+            <ExportCsvButton
+              disabled={snapshots.length === 0}
+              filename={buildSecCompareCsvFilename(
+                snapshots.map((snap) => snap.ticker),
+                unit,
+              )}
+              getCsv={() => compareSnapshotsToCsv(snapshots, unit)}
+            />
             <button
-              aria-pressed={unit === 'billions'}
-              className={`rounded px-3 py-1.5 font-medium transition-colors ${
-                unit === 'billions'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              onClick={() => setUnit('billions')}
+              aria-label="Copy comparison URL to clipboard"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 transition-colors hover:border-olive hover:text-olive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={tickers.length === 0}
+              onClick={() => void handleCopyLink()}
               type="button"
             >
-              USD billions
-            </button>
-            <button
-              aria-pressed={unit === 'millions'}
-              className={`rounded px-3 py-1.5 font-medium transition-colors ${
-                unit === 'millions'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              onClick={() => setUnit('millions')}
-              type="button"
-            >
-              USD millions
+              {copyStatus === 'copied'
+                ? 'Copied'
+                : copyStatus === 'error'
+                  ? 'Copy failed'
+                  : 'Copy link'}
             </button>
           </div>
         </div>
@@ -565,60 +657,145 @@ export function SecCompanyCompare({
             </p>
           </div>
 
-          {hasAnyChartValue && (
-            <figure
-              aria-label="Grouped bar chart comparing Operating margin and Net profit margin across selected SEC companies"
-              className="rounded-lg border border-slate-200 bg-white p-4"
+          {(hasAnyRevenueValue || hasAnyChartValue) && (
+            <div
+              className={`grid gap-4 ${
+                hasAnyRevenueValue && hasAnyChartValue ? 'lg:grid-cols-2' : ''
+              }`}
             >
-              <div className="mb-3">
-                <h2 className="text-lg font-semibold text-slate-900">
-                  Operating margin vs. net profit margin
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Latest annual Form 10-K profitability comparison.
-                </p>
-              </div>
-              <div className="h-80 w-full">
-                <ResponsiveContainer height="100%" width="100%">
-                  <BarChart
-                    data={chartData}
-                    margin={{ top: 12, right: 16, left: 12, bottom: 8 }}
-                  >
-                    <CartesianGrid stroke="#E4E0D5" strokeDasharray="3 3" vertical={false} />
-                    <XAxis
-                      dataKey="ticker"
-                      tick={{ fill: '#454D47', fontSize: 12 }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tick={{ fill: '#5C635E', fontSize: 12 }}
-                      tickFormatter={(val: number) => `${val}%`}
-                      tickLine={false}
-                      width={56}
-                    />
-                    <ReferenceLine stroke="#A7ABA4" y={0} />
-                    <Tooltip content={<MarginTooltip />} />
-                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
-                    {MARGIN_SERIES.map((series) => (
-                      <Bar
-                        dataKey={series.key}
-                        fill={series.color}
-                        key={series.key}
-                        maxBarSize={48}
-                        name={series.label}
-                        shape={<RoundedBarShape />}
-                      />
-                    ))}
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-              <figcaption className="mt-2 text-xs text-slate-500">
-                Source: SEC EDGAR Form 10-K / 10-K/A filings.
-                {hasMissingChartValue
-                  ? ' Missing or non-meaningful margins are omitted rather than plotted as 0%.'
-                  : ' Click any ticker in the table above to view its full income statement.'}
-              </figcaption>
-            </figure>
+              {hasAnyRevenueValue && (
+                <figure
+                  aria-label={`Bar chart comparing latest annual Revenue in USD ${unit} across selected SEC companies`}
+                  className="rounded-lg border border-slate-200 bg-white p-4"
+                >
+                  <div className="mb-3">
+                    <h2 className="text-lg font-semibold text-slate-900">
+                      Revenue comparison (USD {unit})
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Latest annual Form 10-K revenue side by side.
+                    </p>
+                  </div>
+                  <div className="h-80 w-full">
+                    <ResponsiveContainer height="100%" width="100%">
+                      <BarChart
+                        data={revenueChartData}
+                        margin={{ top: 12, right: 16, left: 12, bottom: 8 }}
+                      >
+                        <CartesianGrid
+                          stroke="#E4E0D5"
+                          strokeDasharray="3 3"
+                          vertical={false}
+                        />
+                        <XAxis
+                          dataKey="ticker"
+                          tick={{ fill: '#454D47', fontSize: 12 }}
+                          tickLine={false}
+                        />
+                        <YAxis
+                          tick={{ fill: '#5C635E', fontSize: 12 }}
+                          tickFormatter={(val: number) =>
+                            formatSecAxisTick(val, unit)
+                          }
+                          tickLine={false}
+                          width={unit === 'millions' ? 88 : 72}
+                        />
+                        <ReferenceLine stroke="#A7ABA4" y={0} />
+                        <Tooltip
+                          content={
+                            <SecChartTooltip<SecCompareRevenueChartPoint>
+                              series={REVENUE_SERIES}
+                              unit={unit}
+                            />
+                          }
+                        />
+                        <Legend
+                          wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
+                        />
+                        {REVENUE_SERIES.map((series) => (
+                          <Bar
+                            dataKey={series.key}
+                            fill={series.color}
+                            key={series.key}
+                            maxBarSize={48}
+                            name={series.label}
+                            shape={<RoundedBarShape />}
+                          />
+                        ))}
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <figcaption className="mt-2 text-xs text-slate-500">
+                    Values match the table above in USD {unit}.
+                    {hasMissingRevenueValue
+                      ? ' Missing values are omitted from the chart rather than plotted as $0.'
+                      : ' Source: SEC EDGAR Form 10-K / 10-K/A filings.'}
+                  </figcaption>
+                </figure>
+              )}
+
+              {hasAnyChartValue && (
+                <figure
+                  aria-label="Grouped bar chart comparing Operating margin and Net profit margin across selected SEC companies"
+                  className="rounded-lg border border-slate-200 bg-white p-4"
+                >
+                  <div className="mb-3">
+                    <h2 className="text-lg font-semibold text-slate-900">
+                      Operating margin vs. net profit margin
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Latest annual Form 10-K profitability comparison.
+                    </p>
+                  </div>
+                  <div className="h-80 w-full">
+                    <ResponsiveContainer height="100%" width="100%">
+                      <BarChart
+                        data={chartData}
+                        margin={{ top: 12, right: 16, left: 12, bottom: 8 }}
+                      >
+                        <CartesianGrid
+                          stroke="#E4E0D5"
+                          strokeDasharray="3 3"
+                          vertical={false}
+                        />
+                        <XAxis
+                          dataKey="ticker"
+                          tick={{ fill: '#454D47', fontSize: 12 }}
+                          tickLine={false}
+                        />
+                        <YAxis
+                          tick={{ fill: '#5C635E', fontSize: 12 }}
+                          tickFormatter={(val: number) => `${val}%`}
+                          tickLine={false}
+                          width={56}
+                        />
+                        <ReferenceLine stroke="#A7ABA4" y={0} />
+                        <Tooltip content={<MarginTooltip />} />
+                        <Legend
+                          wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
+                        />
+                        {MARGIN_SERIES.map((series) => (
+                          <Bar
+                            dataKey={series.key}
+                            fill={series.color}
+                            key={series.key}
+                            maxBarSize={48}
+                            name={series.label}
+                            shape={<RoundedBarShape />}
+                          />
+                        ))}
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <figcaption className="mt-2 text-xs text-slate-500">
+                    Source: SEC EDGAR Form 10-K / 10-K/A filings.
+                    {hasMissingChartValue
+                      ? ' Missing or non-meaningful margins are omitted rather than plotted as 0%.'
+                      : ' Click any ticker in the table above to view its full income statement.'}
+                  </figcaption>
+                </figure>
+              )}
+            </div>
           )}
         </>
       )}

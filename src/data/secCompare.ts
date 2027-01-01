@@ -5,7 +5,8 @@ import {
   type SecDisplayUnit,
 } from './secIncomeStatement'
 import { normalizeSecRouteTicker } from './secMultiCompany'
-import { sortRecentYears } from './secShared'
+import { scaleUsdOrNull, sortRecentYears } from './secShared'
+import { escapeCsvCell, sanitizeCsvFilename } from '../lib/csvExport'
 import type { SecMultiCompanyIncomeStatementResponse } from '../types/secMultiCompany'
 
 export const SEC_COMPARE_QUICK_ADD_TICKERS = [
@@ -48,6 +49,14 @@ export interface SecCompareMarginChartPoint {
   periodEndLabel: string
   operatingMarginPercent: number | null
   netMarginPercent: number | null
+}
+
+export interface SecCompareRevenueChartPoint {
+  ticker: string
+  companyName: string
+  fiscalYearLabel: string
+  periodEndLabel: string
+  revenue: number | null
 }
 
 export function parseCompareTickersParam(raw: string | null): string[] {
@@ -187,4 +196,86 @@ export function buildSecCompareMarginChartData(
     operatingMarginPercent: company.operatingMarginPercent,
     netMarginPercent: company.netMarginPercent,
   }))
+}
+
+export function buildSecCompareRevenueChartData(
+  snapshots: ReadonlyArray<SecCompareCompanySnapshot>,
+  unit: SecDisplayUnit,
+): SecCompareRevenueChartPoint[] {
+  return snapshots.map((company) => ({
+    ticker: company.ticker,
+    companyName: company.companyName,
+    fiscalYearLabel: `${company.ticker} · ${company.fiscalYearLabel}`,
+    periodEndLabel: company.periodEndLabel,
+    revenue: scaleUsdOrNull(company.revenue.value, unit),
+  }))
+}
+
+export function buildSecCompareCsvFilename(
+  tickers: ReadonlyArray<string>,
+  unit: SecDisplayUnit = 'billions',
+): string {
+  const slug = formatCompareTickersParam(tickers) || 'sec'
+  return sanitizeCsvFilename(`compare-${slug}-usd-${unit}.csv`)
+}
+
+function formatRatioForCsv(metric: SecCompareMetricValue): string {
+  if (metric.value !== null) return metric.formattedValue
+  return metric.formattedValue === 'Not meaningful' ? 'Not meaningful' : ''
+}
+
+export function compareSnapshotsToCsv(
+  snapshots: ReadonlyArray<SecCompareCompanySnapshot>,
+  unit: SecDisplayUnit,
+): string {
+  const headerRow: Array<string | number | null> = [
+    `Metric (USD ${unit})`,
+    ...snapshots.map((snap) => snap.ticker),
+  ]
+
+  const rows: Array<Array<string | number | null>> = [
+    headerRow,
+    ['Company', ...snapshots.map((snap) => snap.companyName)],
+    [
+      'Fiscal year',
+      ...snapshots.map((snap) =>
+        snap.fiscalYear === null ? '' : snap.fiscalYearLabel,
+      ),
+    ],
+    ['Period end', ...snapshots.map((snap) => snap.periodEnd ?? '')],
+    [
+      'Revenue',
+      ...snapshots.map(
+        (snap) => scaleUsdOrNull(snap.revenue.value, unit) ?? '',
+      ),
+    ],
+    [
+      'Operating income',
+      ...snapshots.map(
+        (snap) => scaleUsdOrNull(snap.operatingIncome.value, unit) ?? '',
+      ),
+    ],
+    [
+      'Net income',
+      ...snapshots.map(
+        (snap) => scaleUsdOrNull(snap.netIncome.value, unit) ?? '',
+      ),
+    ],
+    [
+      'YoY revenue growth',
+      ...snapshots.map((snap) => formatRatioForCsv(snap.yoyRevenueGrowth)),
+    ],
+    [
+      'Operating margin',
+      ...snapshots.map((snap) => formatRatioForCsv(snap.operatingMargin)),
+    ],
+    [
+      'Net profit margin',
+      ...snapshots.map((snap) => formatRatioForCsv(snap.netProfitMargin)),
+    ],
+  ]
+
+  return rows
+    .map((cells) => cells.map((cell) => escapeCsvCell(cell)).join(','))
+    .join('\r\n')
 }
