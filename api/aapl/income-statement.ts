@@ -1,7 +1,7 @@
 import {
   createCachedAaplIncomeStatementLoader,
   SecRateLimitError,
-} from '../../src/lib/secCompanyFacts'
+} from '../../src/lib/secCompanyFacts.js'
 
 const loadAaplIncomeStatement = createCachedAaplIncomeStatementLoader()
 
