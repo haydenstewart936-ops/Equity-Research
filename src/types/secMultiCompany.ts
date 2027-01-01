@@ -29,6 +29,23 @@ export interface SecMultiCompanyInstantValue {
   source: SecMultiCompanyInstantSource | null
 }
 
+export interface SecMultiCompanyDebtComponent {
+  name:
+    | 'shortTermBorrowings'
+    | 'shortTermDebtCurrent'
+    | 'longTermDebtCurrent'
+    | 'commercialPaper'
+    | 'longTermDebtNoncurrent'
+    | 'longTermDebtTotal'
+    | 'currentPortionDeduction'
+  value: number
+  source: SecMultiCompanyInstantSource
+}
+
+export interface SecMultiCompanyDebtValue extends SecMultiCompanyInstantValue {
+  components: SecMultiCompanyDebtComponent[]
+}
+
 export interface SecMultiCompanyAnnualBalanceSheet {
   fiscalYear: number
   periodEnd: string
@@ -42,9 +59,9 @@ export interface SecMultiCompanyAnnualBalanceSheet {
   intangibleAssets: SecMultiCompanyInstantValue
   totalAssets: SecMultiCompanyInstantValue
   accountsPayable: SecMultiCompanyInstantValue
-  shortTermDebt: SecMultiCompanyInstantValue
+  shortTermDebt: SecMultiCompanyDebtValue
   totalCurrentLiabilities: SecMultiCompanyInstantValue
-  longTermDebt: SecMultiCompanyInstantValue
+  longTermDebt: SecMultiCompanyDebtValue
   totalLiabilities: SecMultiCompanyInstantValue
   totalShareholdersEquity: SecMultiCompanyInstantValue
 }
@@ -104,8 +121,8 @@ export interface SecMultiCompanyValuationInputsResponse {
   depreciationAndAmortization: SecMultiCompanyValue
   cashAndCashEquivalents: SecMultiCompanyInstantValue
   shortTermInvestments: SecMultiCompanyInstantValue
-  shortTermDebt: SecMultiCompanyInstantValue
-  longTermDebt: SecMultiCompanyInstantValue
+  shortTermDebt: SecMultiCompanyDebtValue
+  longTermDebt: SecMultiCompanyDebtValue
   dilutedShares: SecMultiCompanyDilutedSharesValue
   sharesOutstanding: SecMultiCompanySharesOutstandingValue
 }

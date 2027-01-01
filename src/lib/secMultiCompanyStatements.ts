@@ -3,6 +3,8 @@ import type {
   SecMultiCompanyAnnualCashFlow,
   SecMultiCompanyBalanceSheetResponse,
   SecMultiCompanyCashFlowResponse,
+  SecMultiCompanyDebtComponent,
+  SecMultiCompanyDebtValue,
   SecMultiCompanyFact,
   SecMultiCompanyFactsSnapshot,
   SecMultiCompanyInstantSource,
@@ -58,19 +60,21 @@ const BALANCE_SHEET_TAGS = {
   ],
   totalAssets: ['Assets'],
   accountsPayable: ['AccountsPayableCurrent'],
-  shortTermDebt: [
-    'ShortTermBorrowings',
-    'ShortTermDebtCurrent',
-    'LongTermDebtCurrent',
-    'CommercialPaper',
-  ],
   totalCurrentLiabilities: ['LiabilitiesCurrent'],
-  longTermDebt: ['LongTermDebtNoncurrent', 'LongTermDebt'],
   totalLiabilities: ['Liabilities'],
   totalShareholdersEquity: [
     'StockholdersEquity',
     'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest',
   ],
+} as const
+
+const DEBT_TAGS = {
+  shortTermDebtCurrent: ['ShortTermDebtCurrent'],
+  shortTermBorrowings: ['ShortTermBorrowings'],
+  longTermDebtCurrent: ['LongTermDebtCurrent'],
+  commercialPaper: ['CommercialPaper'],
+  longTermDebtNoncurrent: ['LongTermDebtNoncurrent'],
+  longTermDebtTotal: ['LongTermDebt'],
 } as const
 
 const CASH_FLOW_TAGS = {
@@ -130,12 +134,21 @@ const CASH_FLOW_TAGS = {
 
 type BalanceMetric = Exclude<
   keyof SecMultiCompanyAnnualBalanceSheet,
-  'fiscalYear' | 'periodEnd'
+  'fiscalYear' | 'periodEnd' | 'shortTermDebt' | 'longTermDebt'
 >
 type CashFlowMetric = Exclude<
   keyof SecMultiCompanyAnnualCashFlow,
   'fiscalYear' | 'periodEnd'
 >
+
+interface BalanceCandidates extends Record<BalanceMetric, FactCandidate[]> {
+  shortTermDebtCurrent: FactCandidate[]
+  shortTermBorrowings: FactCandidate[]
+  longTermDebtCurrent: FactCandidate[]
+  commercialPaper: FactCandidate[]
+  longTermDebtNoncurrent: FactCandidate[]
+  longTermDebtTotal: FactCandidate[]
+}
 
 function isValidDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -349,6 +362,113 @@ function instantValueForPeriod(
   }
 }
 
+function debtComponent(
+  name: SecMultiCompanyDebtComponent['name'],
+  candidate: FactCandidate,
+  cik: string,
+  multiplier: 1 | -1 = 1,
+): SecMultiCompanyDebtComponent {
+  const transformed = candidate.fact.val * multiplier
+  return {
+    name,
+    value: transformed === 0 ? 0 : transformed,
+    source: instantSource(candidate, cik),
+  }
+}
+
+function debtValue(
+  components: SecMultiCompanyDebtComponent[],
+): SecMultiCompanyDebtValue {
+  if (components.length === 0) {
+    return { value: null, unit: null, source: null, components }
+  }
+  const value = components.reduce((total, component) => total + component.value, 0)
+  return {
+    value: value === 0 ? 0 : value,
+    unit: 'USD',
+    source: components.length === 1 ? components[0]!.source : null,
+    components,
+  }
+}
+
+function shortTermDebtValueForPeriod(
+  candidates: BalanceCandidates,
+  periodEnd: string,
+  cik: string,
+): SecMultiCompanyDebtValue {
+  const shortTermDebtCurrent = latestFiledCandidate(
+    candidates.shortTermDebtCurrent,
+    periodEnd,
+  )
+  if (shortTermDebtCurrent) {
+    return debtValue([
+      debtComponent('shortTermDebtCurrent', shortTermDebtCurrent, cik),
+    ])
+  }
+
+  const shortTermBorrowings = latestFiledCandidate(
+    candidates.shortTermBorrowings,
+    periodEnd,
+  )
+  const longTermCurrent = latestFiledCandidate(
+    candidates.longTermDebtCurrent,
+    periodEnd,
+  )
+  const commercialPaper = latestFiledCandidate(
+    candidates.commercialPaper,
+    periodEnd,
+  )
+  const components: SecMultiCompanyDebtComponent[] = []
+  if (shortTermBorrowings) {
+    components.push(
+      debtComponent('shortTermBorrowings', shortTermBorrowings, cik),
+    )
+  } else if (commercialPaper) {
+    components.push(debtComponent('commercialPaper', commercialPaper, cik))
+  }
+  if (longTermCurrent) {
+    components.push(
+      debtComponent('longTermDebtCurrent', longTermCurrent, cik),
+    )
+  }
+  return debtValue(components)
+}
+
+function longTermDebtValueForPeriod(
+  candidates: BalanceCandidates,
+  periodEnd: string,
+  cik: string,
+): SecMultiCompanyDebtValue {
+  const debtCandidate = latestFiledCandidate(
+    [
+      ...candidates.longTermDebtNoncurrent,
+      ...candidates.longTermDebtTotal.map((candidate) => ({
+        ...candidate,
+        tagOrder: candidate.tagOrder + 1,
+      })),
+    ],
+    periodEnd,
+  )
+  if (!debtCandidate) return debtValue([])
+  if (debtCandidate.tag === 'LongTermDebtNoncurrent') {
+    return debtValue([
+      debtComponent('longTermDebtNoncurrent', debtCandidate, cik),
+    ])
+  }
+
+  const current = latestFiledCandidate(
+    candidates.longTermDebtCurrent,
+    periodEnd,
+  )
+  const components = [debtComponent('longTermDebtTotal', debtCandidate, cik)]
+  if (current) {
+    components.push(
+      debtComponent('currentPortionDeduction', current, cik, -1),
+    )
+  }
+  return debtValue(components)
+}
+
 function durationValueForPeriod(
   candidates: FactCandidate[],
   periodEnd: string,
@@ -367,7 +487,9 @@ function durationValueForPeriod(
   }
 }
 
-function balanceCandidates(snapshot: SecMultiCompanyFactsSnapshot) {
+function balanceCandidates(
+  snapshot: SecMultiCompanyFactsSnapshot,
+): BalanceCandidates {
   return {
     cashAndCashEquivalents: candidatesForMetric(
       snapshot,
@@ -429,21 +551,9 @@ function balanceCandidates(snapshot: SecMultiCompanyFactsSnapshot) {
       'USD',
       'instant',
     ),
-    shortTermDebt: candidatesForMetric(
-      snapshot,
-      BALANCE_SHEET_TAGS.shortTermDebt,
-      'USD',
-      'instant',
-    ),
     totalCurrentLiabilities: candidatesForMetric(
       snapshot,
       BALANCE_SHEET_TAGS.totalCurrentLiabilities,
-      'USD',
-      'instant',
-    ),
-    longTermDebt: candidatesForMetric(
-      snapshot,
-      BALANCE_SHEET_TAGS.longTermDebt,
       'USD',
       'instant',
     ),
@@ -459,7 +569,43 @@ function balanceCandidates(snapshot: SecMultiCompanyFactsSnapshot) {
       'USD',
       'instant',
     ),
-  } satisfies Record<BalanceMetric, FactCandidate[]>
+    shortTermDebtCurrent: candidatesForMetric(
+      snapshot,
+      DEBT_TAGS.shortTermDebtCurrent,
+      'USD',
+      'instant',
+    ),
+    shortTermBorrowings: candidatesForMetric(
+      snapshot,
+      DEBT_TAGS.shortTermBorrowings,
+      'USD',
+      'instant',
+    ),
+    longTermDebtCurrent: candidatesForMetric(
+      snapshot,
+      DEBT_TAGS.longTermDebtCurrent,
+      'USD',
+      'instant',
+    ),
+    commercialPaper: candidatesForMetric(
+      snapshot,
+      DEBT_TAGS.commercialPaper,
+      'USD',
+      'instant',
+    ),
+    longTermDebtNoncurrent: candidatesForMetric(
+      snapshot,
+      DEBT_TAGS.longTermDebtNoncurrent,
+      'USD',
+      'instant',
+    ),
+    longTermDebtTotal: candidatesForMetric(
+      snapshot,
+      DEBT_TAGS.longTermDebtTotal,
+      'USD',
+      'instant',
+    ),
+  }
 }
 
 function cashFlowCandidates(snapshot: SecMultiCompanyFactsSnapshot) {
@@ -528,7 +674,7 @@ function cashFlowCandidates(snapshot: SecMultiCompanyFactsSnapshot) {
 }
 
 function buildBalanceSheetYear(
-  candidates: Record<BalanceMetric, FactCandidate[]>,
+  candidates: BalanceCandidates,
   periodEnd: string,
   cik: string,
 ): SecMultiCompanyAnnualBalanceSheet {
@@ -547,9 +693,9 @@ function buildBalanceSheetYear(
     intangibleAssets: value('intangibleAssets'),
     totalAssets: value('totalAssets'),
     accountsPayable: value('accountsPayable'),
-    shortTermDebt: value('shortTermDebt'),
+    shortTermDebt: shortTermDebtValueForPeriod(candidates, periodEnd, cik),
     totalCurrentLiabilities: value('totalCurrentLiabilities'),
-    longTermDebt: value('longTermDebt'),
+    longTermDebt: longTermDebtValueForPeriod(candidates, periodEnd, cik),
     totalLiabilities: value('totalLiabilities'),
     totalShareholdersEquity: value('totalShareholdersEquity'),
   }
@@ -692,8 +838,16 @@ export function parseSecMultiCompanyValuationInputs(
     depreciationAndAmortization: flow('depreciationAndAmortization'),
     cashAndCashEquivalents: balanceValue('cashAndCashEquivalents'),
     shortTermInvestments: balanceValue('shortTermInvestments'),
-    shortTermDebt: balanceValue('shortTermDebt'),
-    longTermDebt: balanceValue('longTermDebt'),
+    shortTermDebt: shortTermDebtValueForPeriod(
+      balance,
+      periodEnd,
+      identity.cik,
+    ),
+    longTermDebt: longTermDebtValueForPeriod(
+      balance,
+      periodEnd,
+      identity.cik,
+    ),
     dilutedShares,
     sharesOutstanding,
   }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import savedAaplCompanyFacts from './fixtures/aapl-statements-companyfacts.json'
 import { secMultiCompanyStatementsSample } from './fixtures/sec-multi-company-statements-sample'
 import {
   parseSecMultiCompanyBalanceSheet,
@@ -12,8 +13,190 @@ const snapshots =
     string,
     SecMultiCompanyFactsSnapshot
   >
+const savedAaplSnapshot: SecMultiCompanyFactsSnapshot = savedAaplCompanyFacts
 
 describe('multi-company SEC statement parsers', () => {
+  it('adds separate Apple commercial paper and current term debt with sources', () => {
+    const balance = parseSecMultiCompanyBalanceSheet(
+      savedAaplSnapshot,
+      'AAPL',
+      '0000320193',
+    )
+    const fiscal2025 = balance.years.find(
+      (year) => year.periodEnd === '2025-09-27',
+    )
+
+    expect(fiscal2025?.shortTermDebt).toMatchObject({
+      value: 20_329_000_000,
+      unit: 'USD',
+      source: null,
+      components: [
+        {
+          name: 'commercialPaper',
+          value: 7_979_000_000,
+          source: { tag: 'CommercialPaper' },
+        },
+        {
+          name: 'longTermDebtCurrent',
+          value: 12_350_000_000,
+          source: { tag: 'LongTermDebtCurrent' },
+        },
+      ],
+    })
+    expect(fiscal2025?.longTermDebt.value).toBe(78_328_000_000)
+  })
+
+  it('uses a short-term debt aggregate instead of adding overlapping components', () => {
+    const changed = structuredClone(savedAaplSnapshot)
+    const concepts = changed.facts['us-gaap']
+    const commercialPaperFact =
+      concepts?.CommercialPaper?.units?.USD?.find(
+        (fact) => fact.end === '2025-09-27',
+      )
+    if (!commercialPaperFact) {
+      throw new Error('Apple commercial paper fixture missing.')
+    }
+
+    concepts!.ShortTermDebtCurrent = {
+      units: {
+        USD: [
+          {
+            ...commercialPaperFact,
+            val: 20_329_000_000,
+            accn: '0000320193-26-999991',
+            filed: '2026-11-04',
+          },
+        ],
+      },
+    }
+
+    const balance = parseSecMultiCompanyBalanceSheet(
+      changed,
+      'AAPL',
+      '0000320193',
+    )
+    const fiscal2025 = balance.years.find(
+      (year) => year.periodEnd === '2025-09-27',
+    )
+
+    expect(fiscal2025?.shortTermDebt).toMatchObject({
+      value: 20_329_000_000,
+      components: [
+        {
+          name: 'shortTermDebtCurrent',
+          value: 20_329_000_000,
+          source: { tag: 'ShortTermDebtCurrent' },
+        },
+      ],
+    })
+  })
+
+  it('adds short-term borrowings to current maturities without counting commercial paper twice', () => {
+    const changed = structuredClone(savedAaplSnapshot)
+    const concepts = changed.facts['us-gaap']
+    const commercialPaperFact =
+      concepts?.CommercialPaper?.units?.USD?.find(
+        (fact) => fact.end === '2025-09-27',
+      )
+    if (!commercialPaperFact) {
+      throw new Error('Apple commercial paper fixture missing.')
+    }
+
+    concepts!.ShortTermBorrowings = {
+      units: {
+        USD: [
+          {
+            ...commercialPaperFact,
+            accn: '0000320193-26-999993',
+          },
+        ],
+      },
+    }
+
+    const balance = parseSecMultiCompanyBalanceSheet(
+      changed,
+      'AAPL',
+      '0000320193',
+    )
+    const fiscal2025 = balance.years.find(
+      (year) => year.periodEnd === '2025-09-27',
+    )
+
+    expect(fiscal2025?.shortTermDebt).toMatchObject({
+      value: 20_329_000_000,
+      components: [
+        {
+          name: 'shortTermBorrowings',
+          value: 7_979_000_000,
+          source: { tag: 'ShortTermBorrowings' },
+        },
+        {
+          name: 'longTermDebtCurrent',
+          value: 12_350_000_000,
+          source: { tag: 'LongTermDebtCurrent' },
+        },
+      ],
+    })
+  })
+
+  it('subtracts current maturities when LongTermDebt is the only noncurrent fallback', () => {
+    const changed = structuredClone(savedAaplSnapshot)
+    const concepts = changed.facts['us-gaap']
+    const currentDebt =
+      concepts?.LongTermDebtCurrent?.units?.USD?.find(
+        (fact) => fact.end === '2025-09-27',
+      )
+    if (!currentDebt) throw new Error('Apple current term debt fixture missing.')
+
+    const noncurrentFacts =
+      concepts?.LongTermDebtNoncurrent?.units?.USD
+    if (!noncurrentFacts) {
+      throw new Error('Apple noncurrent debt fixture missing.')
+    }
+    concepts!.LongTermDebtNoncurrent!.units!.USD = noncurrentFacts.filter(
+      (fact) => fact.end !== '2025-09-27',
+    )
+    concepts!.LongTermDebt = {
+      units: {
+        USD: [
+          {
+            ...currentDebt,
+            val: 90_678_000_000,
+            accn: '0000320193-26-999992',
+            filed: '2026-11-04',
+          },
+        ],
+      },
+    }
+
+    const balance = parseSecMultiCompanyBalanceSheet(
+      changed,
+      'AAPL',
+      '0000320193',
+    )
+    const fiscal2025 = balance.years.find(
+      (year) => year.periodEnd === '2025-09-27',
+    )
+
+    expect(fiscal2025?.longTermDebt).toMatchObject({
+      value: 78_328_000_000,
+      source: null,
+      components: [
+        {
+          name: 'longTermDebtTotal',
+          value: 90_678_000_000,
+          source: { tag: 'LongTermDebt' },
+        },
+        {
+          name: 'currentPortionDeduction',
+          value: -12_350_000_000,
+          source: { tag: 'LongTermDebtCurrent' },
+        },
+      ],
+    })
+    expect(fiscal2025?.shortTermDebt.value).toBe(20_329_000_000)
+  })
+
   it('uses instant annual facts for balance sheet periods without a period start', () => {
     const changed = structuredClone(snapshots.MSFT)
     const assets = changed.facts['us-gaap']?.Assets?.units?.USD
@@ -149,12 +332,20 @@ describe('multi-company SEC statement parsers', () => {
     const cashFlow2026 = cashFlow.years.at(-1)
 
     expect(balance2026?.longTermDebt).toMatchObject({
-      value: 54_000_000_000,
-      source: {
-        tag: 'LongTermDebt',
-        form: '10-K/A',
-        filed: '2026-08-01',
-      },
+      value: 42_000_000_000,
+      source: null,
+      components: [
+        {
+          name: 'longTermDebtTotal',
+          value: 54_000_000_000,
+          source: { tag: 'LongTermDebt', form: '10-K/A', filed: '2026-08-01' },
+        },
+        {
+          name: 'currentPortionDeduction',
+          value: -12_000_000_000,
+          source: { tag: 'LongTermDebtCurrent' },
+        },
+      ],
     })
     expect(cashFlow2026?.netIncome).toMatchObject({
       value: 111_000_000_000,
