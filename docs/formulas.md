@@ -101,6 +101,8 @@ UFCF is calculated independently in the DCF model; it does not use the free cash
 
 Market value of debt is an editable illustrative assumption used only for WACC weights. The default is based on FY 2025 balance-sheet debt as a proxy. The enterprise-to-equity bridge separately uses FY 2025 balance-sheet debt.
 
+Illustrative DCF defaults are specific to each sample-company ticker. Reset restores the default set for the company currently open.
+
 ### Terminal value and share value
 
 - **Terminal value at FY 2030** = FY 2030 UFCF × (1 + terminal growth) / (WACC - terminal growth). Terminal growth must be less than WACC.

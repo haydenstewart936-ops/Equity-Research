@@ -1,4 +1,4 @@
-import { sampleCompany } from './sampleCompany'
+import { sampleCompanies } from './sampleCompanies'
 import type { CompanyFinancialData } from '../types/financials'
 
 export async function loadCompanyByTicker(
@@ -7,7 +7,8 @@ export async function loadCompanyByTicker(
   if (!ticker) return null
 
   const normalizedTicker = ticker.trim().toUpperCase()
-  if (normalizedTicker !== sampleCompany.ticker.toUpperCase()) return null
-
-  return sampleCompany
+  return (
+    sampleCompanies.find((company) => company.ticker.toUpperCase() === normalizedTicker) ??
+    null
+  )
 }

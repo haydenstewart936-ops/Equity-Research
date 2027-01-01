@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { sampleCompany } from '../data/sampleCompany'
+import { sampleCompanies } from '../data/sampleCompanies'
 import {
   calculateDcf,
   DEFAULT_DCF_ASSUMPTION_FIELDS,
+  getDcfDefaultAssumptionFields,
   parseDcfAssumptionFields,
 } from './dcf'
 import type { DcfAssumptionFields, DcfAssumptions } from '../types/dcf'
@@ -33,6 +35,24 @@ describe('DCF assumptions and valuation', () => {
     expect(result.valid).toBe(true)
     if (!result.valid) return
     expect(result.output.terminalGrowth).toBe(0.03) // 3 entered percentage points / 100 = 0.03.
+  })
+
+  it('provides distinct illustrative assumptions for each sample company', () => {
+    const bmdv = getDcfDefaultAssumptionFields('BMDV')
+    const cvfd = getDcfDefaultAssumptionFields('CVFD')
+    const khrb = getDcfDefaultAssumptionFields('KHRB')
+
+    expect(bmdv).toEqual(DEFAULT_DCF_ASSUMPTION_FIELDS) // Blue Mesa keeps its own illustrative defaults.
+    expect(new Set([JSON.stringify(bmdv), JSON.stringify(cvfd), JSON.stringify(khrb)]).size).toBe(3) // Each ticker maps to a different assumption set.
+    expect(cvfd.marketValueOfDebtUsdMillions).toBe('35') // CVFD FY 2025 debt is 10 short-term + 25 long-term = 35.
+    expect(khrb.marketValueOfDebtUsdMillions).toBe('195') // KHRB FY 2025 debt is 85 short-term + 110 long-term = 195.
+
+    for (const company of sampleCompanies) {
+      const parsed = parseDcfAssumptionFields(getDcfDefaultAssumptionFields(company.ticker))
+      expect(parsed.valid).toBe(true)
+      if (!parsed.valid) continue
+      expect(calculateDcf(company, parsed.assumptions).valid).toBe(true) // Each company starts with a valid illustrative DCF.
+    }
   })
 
   it('shows hand-checked year-end cash flow math and valuation outputs', () => {

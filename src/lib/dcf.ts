@@ -10,19 +10,59 @@ import type {
   DcfSensitivityTable,
 } from '../types/dcf'
 
-export const DEFAULT_DCF_ASSUMPTION_FIELDS: DcfAssumptionFields = {
-  revenueGrowth: '8',
-  operatingMargin: '22.6',
-  taxRate: '20.6',
-  depreciationAndAmortizationPercentOfRevenue: '4.5',
-  capitalExpendituresPercentOfRevenue: '7.7',
-  workingCapitalInvestmentPercentOfRevenue: '1.5',
-  riskFreeRate: '4',
-  beta: '1.1',
-  equityRiskPremium: '5.5',
-  costOfDebt: '6.5',
-  marketValueOfDebtUsdMillions: '98',
-  terminalGrowth: '3',
+const illustrativeDcfDefaultsByTicker: Record<string, DcfAssumptionFields> = {
+  BMDV: {
+    revenueGrowth: '8',
+    operatingMargin: '22.6',
+    taxRate: '20.6',
+    depreciationAndAmortizationPercentOfRevenue: '4.5',
+    capitalExpendituresPercentOfRevenue: '7.7',
+    workingCapitalInvestmentPercentOfRevenue: '1.5',
+    riskFreeRate: '4',
+    beta: '1.1',
+    equityRiskPremium: '5.5',
+    costOfDebt: '6.5',
+    marketValueOfDebtUsdMillions: '98',
+    terminalGrowth: '3',
+  },
+  CVFD: {
+    revenueGrowth: '5.5',
+    operatingMargin: '22.9',
+    taxRate: '20',
+    depreciationAndAmortizationPercentOfRevenue: '3.3',
+    capitalExpendituresPercentOfRevenue: '7.6',
+    workingCapitalInvestmentPercentOfRevenue: '1.4',
+    riskFreeRate: '3.9',
+    beta: '0.8',
+    equityRiskPremium: '5.6',
+    costOfDebt: '6.2',
+    marketValueOfDebtUsdMillions: '35',
+    terminalGrowth: '3',
+  },
+  KHRB: {
+    revenueGrowth: '4',
+    operatingMargin: '12',
+    taxRate: '20',
+    depreciationAndAmortizationPercentOfRevenue: '6.7',
+    capitalExpendituresPercentOfRevenue: '8',
+    workingCapitalInvestmentPercentOfRevenue: '2',
+    riskFreeRate: '4.2',
+    beta: '1.35',
+    equityRiskPremium: '5.5',
+    costOfDebt: '7.8',
+    marketValueOfDebtUsdMillions: '195',
+    terminalGrowth: '2.5',
+  },
+}
+
+export const DEFAULT_DCF_ASSUMPTION_FIELDS = illustrativeDcfDefaultsByTicker.BMDV
+
+export function getDcfDefaultAssumptionFields(ticker: string): DcfAssumptionFields {
+  const normalizedTicker = ticker.trim().toUpperCase()
+  return {
+    ...(illustrativeDcfDefaultsByTicker[normalizedTicker] ??
+      DEFAULT_DCF_ASSUMPTION_FIELDS),
+  }
 }
 
 const percentageKeys = new Set<DcfAssumptionKey>([

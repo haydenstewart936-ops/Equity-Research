@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sampleCompany } from '../data/sampleCompany'
+import { sampleCompanies } from '../data/sampleCompanies'
 import {
   USD_MILLIONS,
   type BalanceSheet,
@@ -33,7 +33,8 @@ function expectBalanceSheetSubtotals(balanceSheet: BalanceSheet) {
   )
 }
 
-describe('fictional sample company data', () => {
+for (const sampleCompany of sampleCompanies) {
+  describe(`${sampleCompany.name} (${sampleCompany.ticker}) sample data`, () => {
   it('is clearly labeled and covers FY 2021 through FY 2025', () => {
     expect(sampleCompany.sampleDataLabel).toBe('Fictional sample data only')
     expect(sampleCompany.signConvention).toContain('negative')
@@ -203,5 +204,6 @@ describe('fictional sample company data', () => {
         )
       })
     })
-  }
-})
+    }
+  })
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { sampleCompany } from '../data/sampleCompany'
+import { sampleCompanies } from '../data/sampleCompanies'
 import {
   calculateFinancialRatios,
   type RatioResult,
@@ -215,5 +216,18 @@ describe('calculateFinancialRatios', () => {
       calculateFinancialRatios(withYearOneIncomeOverrides({ incomeTaxExpense: -36 }))[0]
         .returnOnInvestedCapital,
     ).toBe('N/M') // 36 tax expense / 35 pre-tax income is above 100%.
+  })
+
+  it('keeps meaningful losses negative and shows N/M for Kestrel ratios without sensible denominators', () => {
+    const kestrel = sampleCompanies.find((company) => company.ticker === 'KHRB')
+    expect(kestrel).toBeDefined()
+    if (!kestrel) return
+
+    const fy2021 = calculateFinancialRatios(kestrel)[0]
+    expect(fy2021.netMargin).toBe(-0.05) // -6 net income / 120 revenue = -5%.
+    expect(fy2021.dilutedEpsUsdPerShare).toBe(-0.2) // -6 net income / 30 million shares = -$0.20/share.
+    expect(fy2021.debtToEquity).toBe('N/M') // 160 debt / -6 equity is not a meaningful leverage ratio.
+    expect(fy2021.returnOnEquity).toBe('N/M') // Average equity is (0 opening - 6 ending) / 2 = -3.
+    expect(fy2021.returnOnInvestedCapital).toBe('N/M') // FY 2021 pre-tax income is -6, so its tax rate is not meaningful.
   })
 })

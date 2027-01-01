@@ -234,7 +234,7 @@ export function CompanyPage() {
           <FinancialStatementTabs fiscalYears={fiscalYears} tabs={tabs} />
         </section>
         <FinancialRatiosTable ratios={financialRatios} />
-        <DcfCalculator company={company} />
+        <DcfCalculator company={company} key={company.ticker} />
       </div>
     </main>
   )

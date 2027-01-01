@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { formatFinancialAmount } from '../lib/financialFormatting'
 import {
   calculateDcf,
-  DEFAULT_DCF_ASSUMPTION_FIELDS,
+  getDcfDefaultAssumptionFields,
   parseDcfAssumptionFields,
 } from '../lib/dcf'
 import type { CompanyFinancialData } from '../types/financials'
@@ -19,6 +19,11 @@ const percentFormatter = new Intl.NumberFormat('en-US', {
 })
 
 const usdFormatter = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 2,
+})
+
+const priceFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
 
@@ -71,7 +76,7 @@ function formatMillions(value: number): string {
 }
 
 function formatUsdPerShare(value: number): string {
-  const amount = usdFormatter.format(Math.abs(value))
+  const amount = priceFormatter.format(Math.abs(value))
   return value < 0 ? `-$${amount}` : `$${amount}`
 }
 
@@ -200,7 +205,7 @@ function SensitivityTable({ output }: { output: DcfOutput }) {
 
 export function DcfCalculator({ company }: { company: CompanyFinancialData }) {
   const [fields, setFields] = useState<DcfAssumptionFields>({
-    ...DEFAULT_DCF_ASSUMPTION_FIELDS,
+    ...getDcfDefaultAssumptionFields(company.ticker),
   })
   const parsed = parseDcfAssumptionFields(fields)
   const calculation = parsed.valid
@@ -228,7 +233,7 @@ export function DcfCalculator({ company }: { company: CompanyFinancialData }) {
         </div>
         <button
           className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-          onClick={() => setFields({ ...DEFAULT_DCF_ASSUMPTION_FIELDS })}
+          onClick={() => setFields(getDcfDefaultAssumptionFields(company.ticker))}
           type="button"
         >
           Reset default assumptions

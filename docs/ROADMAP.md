@@ -9,7 +9,8 @@
 - [x] Show five years of income statements, balance sheets, and cash flow statements.
 - [x] Add company financial ratios with hand-checked calculation tests.
 - [x] Add an illustrative five-year DCF calculator with WACC, terminal value, and sensitivity analysis.
-- [ ] Add company search.
+- [x] Add company name/ticker search with a no-results state.
+- [x] Add two more fictional sample companies and run statement checks across all three.
 - [ ] Deploy the app to Vercel.
 
 ## Later
