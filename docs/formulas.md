@@ -1,6 +1,6 @@
-# Sample financial statement formulas
+# Financial statement and DCF formulas
 
-All statement amounts in the sample data are in **USD millions**. The sample share price is in **USD per share**, and diluted shares outstanding are in **millions of shares**. The sample data stores each subtotal and total as its own number; Vitest checks those numbers against the corresponding line items.
+The fictional sample-company dataset and calculation modules remain in the repository to back automated Vitest formula checks (the live user interface displays real SEC EDGAR filings only). All statement amounts in the sample data are in **USD millions**. The sample share price is in **USD per share**, and diluted shares outstanding are in **millions of shares**. The sample data stores each subtotal and total as its own number; Vitest checks those numbers against the corresponding line items.
 
 ## Sign convention
 
@@ -131,7 +131,9 @@ SEC amounts are converted from USD to USD millions for the DCF form. Ratios disp
 
 ## SEC EDGAR derived metrics
 
-The `/sec/AAPL` page reads real SEC Company Facts XBRL data in exact USD. The display toggle converts amounts to **USD billions** (2 decimals, e.g., `$391.04B`) or **USD millions** (up to 2 decimals, e.g., `$391,035M`). Negative values and cash outflows are shown in parentheses.
+The `/sec/AAPL`, `/sec/:ticker`, and `/compare` pages read real SEC Company Facts XBRL data in exact USD. The display toggle converts amounts to **USD billions** (2 decimals, e.g., `$391.04B`) or **USD millions** (up to 2 decimals, e.g., `$391,035M`). Negative values and cash outflows are shown in parentheses.
+
+CSV exports (RFC-4180) use the active display unit, leave missing values blank rather than `0`, guard untrusted text cells against spreadsheet formula injection, and keep real negative numeric values unprefixed so spreadsheets treat them as numbers.
 
 Missing values (`null`) are never coerced to zero. Any metric with a missing input displays **Unavailable**. Any ratio whose denominator is zero or negative displays **Not meaningful**.
 

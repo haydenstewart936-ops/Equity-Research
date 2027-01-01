@@ -1,23 +1,22 @@
 # Equity Research
 
-Equity research web application built with React, TypeScript, Vite, Tailwind CSS, React Router, Recharts, and Vitest. The app strictly separates **real SEC EDGAR filing data** (emerald `SEC EDGAR filing data` badge) from **fictional sample companies** (amber `Sample data` badge).
+Equity research web application built with React, TypeScript, Vite, Tailwind CSS, React Router, Recharts, and Vitest. The live user interface displays real U.S. public-company financial data sourced from SEC EDGAR Company Facts filings (Form `10-K` / `10-K/A`).
 
 ## Features
 
-### Real SEC EDGAR filing data
+- **Persistent navigation header** (`SiteHeader.tsx`): compact top bar with links to Home (`/`), Compare (`/compare`), and Apple (`/sec/AAPL`), plus a quick ticker-jump input that validates tickers and navigates directly to `/sec/:ticker`.
+- **Live SEC EDGAR company search** (`/` via `GET /api/sec/search?q=...`): debounced search across U.S. public companies (2+ characters) plus featured quick-launch cards (`AAPL`, `MSFT`, `WMT`, `NVDA`, `JPM`).
+- **Dynamic public-company workspace** (`/sec/:ticker`):
+  - **Income statement**, **Balance sheet**, and **Cash flow statement** tabs with a unified **USD billions / USD millions** toggle, ratios and balance sheet/cash flow snapshots, Recharts charts, exact fiscal period-end dates, source-linked debt component details, and clickable `sec.gov` filing links.
+  - **DCF valuation** tab: pre-filled with audited historical baselines on `/sec/AAPL` (using SEC weighted-average diluted shares and filing source), and a blank-by-default, source-linked DCF tab for eligible `/sec/:ticker` issuers with explicit exclusions for banks, insurers, REITs, and unclassified SIC codes. Share price and unsourced assumptions are always explicit user inputs.
+  - Handles `400`, `404`, `429` (`Retry-After`), and `502`/network errors cleanly.
+- **Public-company comparison** (`/compare?tickers=AAPL,MSFT,WMT`): compare 2–4 real SEC EDGAR companies side by side with URL-persisted tickers, quick-add chips (`AAPL`, `MSFT`, `WMT`, `NVDA`), exact fiscal period-end dates, Revenue comparison and Operating margin vs. Net profit margin Recharts charts, a Copy link button, and one-click CSV export.
+- **RFC-4180 CSV export**: available on all three financial statement tables (`/sec/AAPL` and `/sec/:ticker`) and on `/compare`, with formula-injection protection for untrusted text cells while preserving negative numeric values and leaving missing values blank rather than `0`.
+- **Local-first saved research modules** (`src/data/savedResearch.ts`, `WatchlistButton.tsx`, `WatchlistSection.tsx`, `ResearchNotesCard.tsx`): browser `localStorage`-backed storage and UI components for watchlists, research notes, and saved DCF assumptions (ready for future cloud sync with Supabase).
+- **Route-level code splitting**: heavy routes (`/compare`, `/sec/AAPL`, `/sec/:ticker`) are loaded on demand with `React.lazy()` and `<Suspense>` to reduce the initial bundle size.
+- **Data accuracy conventions**: missing (`null`) values display `Unavailable` (never `$0`); ratios with zero or negative denominators display `Not meaningful`; negative amounts and cash outflows appear in parentheses.
 
-- **Live company search** on the home page (`GET /api/sec/search?q=...`): debounced search across U.S. public companies in the SEC EDGAR directory (2+ characters), linking directly to `/sec/:ticker`.
-- **Dynamic income statements** (`/sec/:ticker` via `GET /api/sec/:ticker/income-statement`): five fiscal years of audited Form `10-K` / `10-K/A` revenue, operating income, net income, margins/growth, Recharts grouped bar chart, exact period-end dates, and clickable `sec.gov` filing links. Handles `400`, `404`, `429` (`Retry-After`), and `502`/network errors cleanly.
-- **Full Apple Inc. workspace** (`/sec/AAPL`):
-  - **Income statement**, **Balance sheet**, and **Cash flow statement** tabs (lazy-loaded on first click and cached in state) with a unified **USD billions / USD millions** toggle, snapshots (current ratio, total debt, net cash / net debt, free cash flow), and three Recharts charts.
-  - **DCF valuation** tab pre-filled from Apple's latest audited 10-K (revenue, operating margin, D&A %, CapEx %, total debt, cash & marketable securities) with explicit **user-entered** placeholders for share price and diluted shares (not live market data), 5-year UFCF forecast, WACC, terminal value, EV-to-equity bridge, and a 5 × 5 sensitivity table.
-- **Public-company comparison** (`/compare?mode=sec&tickers=AAPL,MSFT,WMT`): compare 2–4 real SEC EDGAR companies side by side with URL-persisted tickers, quick-add chips (`AAPL`, `MSFT`, `WMT`, `NVDA`), exact fiscal period-end dates, and an Operating margin vs. Net profit margin chart.
-- Missing (`null`) values always display `Unavailable` (never `$0`); ratios with zero or negative denominators display `Not meaningful`; negative amounts and cash outflows appear in parentheses.
-
-### Fictional sample companies
-
-- **Company profiles** (`/companies/:ticker`): three fictional companies with five fiscal years of linked income statements, balance sheets, cash flow statements, financial ratios, and an illustrative 5-year DCF calculator.
-- **Sample comparison** (`/compare?mode=sample`): side-by-side comparison across the three fictional companies with fiscal year selector and margin comparison chart.
+Note: Fictional sample-company data modules and ratio/DCF calculation fixtures remain in the repository internally to back Vitest formula and reconciliation tests, but are no longer exposed in the live user interface.
 
 ## Local development
 
@@ -27,7 +26,7 @@ Install dependencies:
 npm install
 ```
 
-Run the Vite frontend dev server (sample companies work immediately):
+Run the Vite frontend dev server:
 
 ```sh
 npm run dev
