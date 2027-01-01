@@ -339,15 +339,115 @@ export function SettingsPage() {
           className="rounded-lg border border-rule bg-surface p-4 shadow-sm sm:p-5"
         >
           <h2 className="text-lg font-semibold text-ink" id="about-heading">
-            About &amp; creator
+            About this tool
           </h2>
-          <p className="mt-2 text-sm text-ink-muted">
-            <strong className="font-medium text-ink">{CREATOR_NAME}</strong> — An
-            equity research web app for exploring audited SEC EDGAR financial
-            statements, side-by-side company comparisons, and transparent DCF
-            valuations.
+          <p className="mt-1.5 text-sm text-ink-muted">
+            An equity research workspace built on live, audited public filings
+            directly from the U.S. SEC EDGAR database, with no scraped mock
+            numbers or invented prices.
           </p>
-          <div className="mt-3">
+
+          <ul className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
+            <li className="rounded-md border border-rule bg-canvas/60 p-3">
+              <p className="text-sm font-medium text-ink">
+                Live SEC search &amp; company pages
+              </p>
+              <p className="mt-0.5 text-xs leading-5 text-ink-muted">
+                Look up public U.S. companies by name, ticker, or CIK for five
+                fiscal years of Income Statements, Balance Sheets, and Cash Flow
+                Statements.
+              </p>
+            </li>
+            <li className="rounded-md border border-rule bg-canvas/60 p-3">
+              <p className="text-sm font-medium text-ink">
+                Visualizations &amp; ratios
+              </p>
+              <p className="mt-0.5 text-xs leading-5 text-ink-muted">
+                Interactive charts, key margins, YoY growth, balance-sheet
+                snapshots, and source-linked filing references (
+                <code className="text-[11px]">10-K</code> /{' '}
+                <code className="text-[11px]">10-K/A</code>).
+              </p>
+            </li>
+            <li className="rounded-md border border-rule bg-canvas/60 p-3">
+              <p className="text-sm font-medium text-ink">
+                Side-by-side comparison
+              </p>
+              <p className="mt-0.5 text-xs leading-5 text-ink-muted">
+                Compare 2–4 public companies with shareable URLs, margin and
+                revenue charts, and exact fiscal period-end dates.
+              </p>
+            </li>
+            <li className="rounded-md border border-rule bg-canvas/60 p-3">
+              <p className="text-sm font-medium text-ink">
+                Transparent DCF modeling
+              </p>
+              <p className="mt-0.5 text-xs leading-5 text-ink-muted">
+                Discounted cash flow calculator pre-filled only with verified
+                SEC baselines; unsourced assumptions (price, growth, WACC) stay
+                blank and editable.
+              </p>
+            </li>
+            <li className="rounded-md border border-rule bg-canvas/60 p-3">
+              <p className="text-sm font-medium text-ink">
+                Live SEC filings feed
+              </p>
+              <p className="mt-0.5 text-xs leading-5 text-ink-muted">
+                Recent <code className="text-[11px]">8-K</code>,{' '}
+                <code className="text-[11px]">10-Q</code>,{' '}
+                <code className="text-[11px]">10-K</code>, and{' '}
+                <code className="text-[11px]">Form 4</code> insider filing links
+                directly from sec.gov.
+              </p>
+            </li>
+            <li className="rounded-md border border-rule bg-canvas/60 p-3">
+              <p className="text-sm font-medium text-ink">
+                CSV export &amp; local workspace
+              </p>
+              <p className="mt-0.5 text-xs leading-5 text-ink-muted">
+                Formula-safe CSV exports, watchlist, saved DCF profiles, and
+                slide-over research notes stored locally in this browser.
+              </p>
+            </li>
+          </ul>
+
+          <p className="mt-3 rounded-md border border-olive-border bg-olive-soft/50 px-3 py-2 text-xs leading-5 text-ink-muted">
+            <strong className="font-medium text-ink">Data integrity:</strong>{' '}
+            Missing filing values are shown as{' '}
+            <span className="font-medium">Unavailable</span> and ratios with
+            zero or negative denominators are shown as{' '}
+            <span className="font-medium">Not meaningful</span> rather than $0
+            or misleading numbers.
+          </p>
+        </section>
+
+        <section
+          aria-labelledby="creator-heading"
+          className="rounded-lg border border-rule bg-surface p-4 shadow-sm sm:p-5"
+        >
+          <p className="text-xs font-semibold uppercase tracking-wide text-olive">
+            Creator
+          </p>
+          <h2
+            className="mt-1 text-xl font-semibold text-ink"
+            id="creator-heading"
+          >
+            {CREATOR_NAME}
+          </h2>
+          <p className="mt-0.5 text-xs font-medium text-ink-subtle">
+            Finance Researcher · Political Science Student, University of
+            Nevada, Las Vegas (UNLV)
+          </p>
+          <p className="mt-3 text-sm leading-6 text-ink-muted">
+            {CREATOR_NAME} is an undergraduate Political Science student at UNLV
+            focused on finance, capital markets, and macroeconomics. As an
+            independent finance researcher, he builds practical, transparent
+            tools that turn raw SEC filings into clear, readable analysis. He
+            created this platform to make fundamental equity research faster,
+            better organized, and easier to audit directly back to the primary
+            source.
+          </p>
+          <div className="mt-4">
             <a
               className="inline-flex items-center gap-1 rounded-md border border-olive-border bg-olive-soft px-3 py-1.5 text-xs font-medium text-olive transition-colors hover:border-olive hover:bg-olive hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
               href={GITHUB_REPO_URL}
