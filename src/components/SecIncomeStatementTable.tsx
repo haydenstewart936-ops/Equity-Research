@@ -1,3 +1,4 @@
+import { ExportCsvButton } from './ExportCsvButton'
 import { SecIncomeStatementChart } from './SecIncomeStatementChart'
 import {
   calculateSecMarginsAndGrowth,
@@ -6,18 +7,50 @@ import {
   mapSecIncomeStatement,
   type SecDisplayUnit,
 } from '../data/secIncomeStatement'
+import { escapeCsvCell, sanitizeCsvFilename } from '../lib/csvExport'
 import type { SecAaplIncomeStatementResponse } from '../types/sec'
 
 interface SecIncomeStatementTableProps {
   data: SecAaplIncomeStatementResponse
   unit: SecDisplayUnit
   onUnitChange: (unit: SecDisplayUnit) => void
+  exportFilenameBase?: string
+}
+
+function buildIncomeStatementCsv(
+  mapped: ReturnType<typeof mapSecIncomeStatement>,
+  unit: SecDisplayUnit,
+): string {
+  const divisor = unit === 'billions' ? 1_000_000_000 : 1_000_000
+  const header = [
+    `Line item (USD ${unit})`,
+    ...mapped.fiscalYears.map(
+      (fy) => `${fy.fiscalYearLabel} (Ended ${fy.periodEndLabel})`,
+    ),
+  ]
+
+  const rows: Array<Array<string | number | null>> = [
+    header,
+    ...mapped.rows.map((row) => [
+      row.label,
+      ...row.cells.map((cell) => {
+        if (cell.value === null || !Number.isFinite(cell.value)) return ''
+        const scaled = Math.round((cell.value / divisor) * 100) / 100
+        return scaled === 0 ? 0 : scaled
+      }),
+    ]),
+  ]
+
+  return rows
+    .map((cells) => cells.map((cell) => escapeCsvCell(cell)).join(','))
+    .join('\r\n')
 }
 
 export function SecIncomeStatementTable({
   data,
   unit,
   onUnitChange,
+  exportFilenameBase,
 }: SecIncomeStatementTableProps) {
   const mapped = mapSecIncomeStatement(data, unit)
   // Can be unified with src/lib/financialRatios.ts once all 3 SEC statements exist.
@@ -49,35 +82,43 @@ export function SecIncomeStatementTable({
               (never $0).
             </p>
           </div>
-          <div
-            aria-label="Currency display unit"
-            className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 text-sm"
-            role="group"
-          >
-            <button
-              aria-pressed={unit === 'billions'}
-              className={`rounded px-3 py-1.5 font-medium transition-colors ${
-                unit === 'billions'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              onClick={() => onUnitChange('billions')}
-              type="button"
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              aria-label="Currency display unit"
+              className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 text-sm"
+              role="group"
             >
-              USD billions
-            </button>
-            <button
-              aria-pressed={unit === 'millions'}
-              className={`rounded px-3 py-1.5 font-medium transition-colors ${
-                unit === 'millions'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              onClick={() => onUnitChange('millions')}
-              type="button"
-            >
-              USD millions
-            </button>
+              <button
+                aria-pressed={unit === 'billions'}
+                className={`rounded px-3 py-1.5 font-medium transition-colors ${
+                  unit === 'billions'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                onClick={() => onUnitChange('billions')}
+                type="button"
+              >
+                USD billions
+              </button>
+              <button
+                aria-pressed={unit === 'millions'}
+                className={`rounded px-3 py-1.5 font-medium transition-colors ${
+                  unit === 'millions'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                onClick={() => onUnitChange('millions')}
+                type="button"
+              >
+                USD millions
+              </button>
+            </div>
+            <ExportCsvButton
+              filename={sanitizeCsvFilename(
+                `${exportFilenameBase ?? 'income-statement'}-usd-${unit}.csv`,
+              )}
+              getCsv={() => buildIncomeStatementCsv(mapped, unit)}
+            />
           </div>
         </div>
 

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { searchSampleCompanies } from '../data/companySearch'
 import { SecFetchError } from '../data/secIncomeStatement'
 import {
   SEC_SEARCH_DEBOUNCE_MS,
@@ -9,15 +8,37 @@ import {
 } from '../data/secMultiCompany'
 import type { SecTickerSearchMatch } from '../types/secMultiCompany'
 
-const SEC_APPLE_SEARCH_TERMS = ['Apple', 'Apple Inc.', 'AAPL', '0000320193']
-
-function matchesSecApple(query: string): boolean {
-  const normalized = query.trim().toLowerCase()
-  if (!normalized) return true
-  return SEC_APPLE_SEARCH_TERMS.some((term) =>
-    term.toLowerCase().includes(normalized),
-  )
-}
+const FEATURED_COMPANIES: ReadonlyArray<{
+  ticker: string
+  name: string
+  note: string
+}> = [
+  {
+    ticker: 'AAPL',
+    name: 'Apple Inc.',
+    note: '3 statements, snapshots, charts & DCF',
+  },
+  {
+    ticker: 'MSFT',
+    name: 'Microsoft Corp.',
+    note: 'Income, balance sheet, cash flow & DCF',
+  },
+  {
+    ticker: 'WMT',
+    name: 'Walmart Inc.',
+    note: 'January fiscal year-end · Form 10-K',
+  },
+  {
+    ticker: 'NVDA',
+    name: 'NVIDIA Corp.',
+    note: 'High-growth semiconductor benchmark',
+  },
+  {
+    ticker: 'JPM',
+    name: 'JPMorgan Chase & Co.',
+    note: 'Financial institution · 10-K statements',
+  },
+]
 
 type LiveSecSearchResult =
   | { query: string; status: 'success'; matches: SecTickerSearchMatch[] }
@@ -35,8 +56,6 @@ export function HomePage() {
     useState<LiveSecSearchResult | null>(null)
 
   const trimmedQuery = query.trim()
-  const results = searchSampleCompanies(query)
-  const showSecApple = matchesSecApple(query)
   const shouldSearchLiveSec = shouldRunSecSearch(trimmedQuery)
 
   useEffect(() => {
@@ -102,194 +121,156 @@ export function HomePage() {
       ? secSearchResult
       : null
   const isSearchingSec = shouldSearchLiveSec && !currentSecResult
-
   const liveMatches =
-    currentSecResult?.status === 'success'
-      ? currentSecResult.matches.filter(
-          (match) => !(showSecApple && match.ticker.toUpperCase() === 'AAPL'),
-        )
-      : []
-
-  const showSecSection =
-    showSecApple ||
-    isSearchingSec ||
-    liveMatches.length > 0 ||
-    currentSecResult?.status === 'rate-limit' ||
-    currentSecResult?.status === 'error'
-
-  const hasAnyResults =
-    showSecApple ||
-    liveMatches.length > 0 ||
-    results.length > 0 ||
-    isSearchingSec ||
-    currentSecResult?.status === 'rate-limit' ||
-    currentSecResult?.status === 'error'
+    currentSecResult?.status === 'success' ? currentSecResult.matches : []
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
-      <div className="mx-auto max-w-5xl">
-        <p className="mb-3 text-sm font-medium text-slate-500">
-          Fictional sample companies and real SEC EDGAR filing data are labeled separately.
-        </p>
-        <h1 className="text-4xl font-semibold tracking-tight">Equity Research</h1>
+    <main className="min-h-screen bg-canvas px-4 py-6 text-ink sm:py-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="inline-block rounded-md border border-olive-border bg-olive-soft px-2.5 py-0.5 text-xs font-semibold text-olive">
+              SEC EDGAR filing data
+            </span>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
+              Public company research
+            </h1>
+            <p className="mt-1.5 max-w-2xl text-sm text-ink-muted">
+              Five fiscal years of audited U.S. Form 10-K financial statements,
+              ratios, charts, CSV exports, and editable DCF models sourced directly
+              from SEC EDGAR.
+            </p>
+          </div>
+          <Link
+            className="inline-flex items-center gap-1.5 rounded-md border border-olive-border bg-olive-soft px-3.5 py-2 text-sm font-medium text-olive transition-colors hover:border-olive hover:bg-olive hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+            to="/compare"
+          >
+            Compare companies →
+          </Link>
+        </header>
 
-        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <label className="block text-sm font-medium text-slate-800" htmlFor="company-search">
-            Search by company name, ticker, or CIK
+        <section className="rounded-lg border border-rule bg-surface p-4 shadow-sm sm:p-5">
+          <label
+            className="block text-sm font-medium text-ink"
+            htmlFor="company-search"
+          >
+            Search SEC EDGAR by company name, ticker, or CIK
           </label>
           <input
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-200 sm:max-w-xl"
+            className="mt-1.5 w-full rounded-md border border-rule-strong bg-surface px-3 py-2 text-sm outline-none focus:border-olive focus:ring-2 focus:ring-olive-soft sm:max-w-xl"
             id="company-search"
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Try Microsoft, MSFT, Walmart, Apple, or Cedar Vale"
+            placeholder="Try Microsoft, MSFT, Walmart, NVDA, or BRK.B"
             type="search"
             value={query}
           />
-          <p className="mt-2 text-xs text-slate-500">
-            Type 2+ characters to search all U.S. public companies in SEC EDGAR alongside fictional sample companies.
+          <p className="mt-1.5 text-xs text-ink-subtle">
+            Type 2+ characters to search the live SEC EDGAR company directory.
           </p>
-        </section>
 
-        {!hasAnyResults && (
-          <p className="mt-6 rounded-md border border-slate-200 bg-white p-4 text-slate-700 shadow-sm" role="status">
-            No results found. Try another company name, ticker, or CIK.
-          </p>
-        )}
-
-        {showSecSection && (
-          <section
-            aria-labelledby="sec-edgar-heading"
-            className="mt-6 rounded-xl border border-emerald-200 bg-white p-4 shadow-sm sm:p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xl font-semibold text-slate-900" id="sec-edgar-heading">
-                Real SEC EDGAR filing data
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  className="inline-flex items-center gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-950 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                  to="/compare?mode=sec"
-                >
-                  Compare SEC companies
-                </Link>
-                <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
-                  SEC EDGAR filing data
-                </span>
-              </div>
-            </div>
-            <p className="mt-2 text-slate-600">
-              View five fiscal years of audited annual statements reported directly in SEC Form 10-K filings.
+          {isSearchingSec && (
+            <p className="mt-4 text-sm text-ink-muted" role="status">
+              Searching SEC EDGAR companies…
             </p>
+          )}
 
-            {showSecApple && (
-              <div className="mt-5">
-                <Link
-                  className="block max-w-md rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 hover:border-emerald-500 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                  to="/sec/AAPL"
-                >
-                  <span className="block font-semibold text-slate-900">Apple Inc.</span>
-                  <span className="mt-1 block text-sm text-slate-600">
-                    AAPL · CIK 0000320193 · Income statement, balance sheet &amp; cash flow
-                  </span>
-                  <span className="mt-3 inline-block rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
-                    SEC EDGAR filing data
-                  </span>
-                </Link>
-              </div>
-            )}
-
-            {isSearchingSec && (
-              <p className="mt-5 text-sm text-slate-600" role="status">
-                Searching SEC EDGAR companies…
+          {currentSecResult?.status === 'rate-limit' && (
+            <div
+              className="mt-4 rounded-md border border-ochre-border bg-ochre-soft p-3 text-sm text-ochre"
+              role="alert"
+            >
+              <p className="font-semibold">SEC EDGAR rate limit reached</p>
+              <p className="mt-0.5">
+                {currentSecResult.message}
+                {currentSecResult.retryAfterSeconds !== null
+                  ? ` Try again in about ${currentSecResult.retryAfterSeconds} seconds.`
+                  : ''}
               </p>
-            )}
+            </div>
+          )}
 
-            {currentSecResult?.status === 'rate-limit' && (
-              <div
-                className="mt-5 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
-                role="alert"
-              >
-                <p className="font-semibold">SEC EDGAR rate limit reached</p>
-                <p className="mt-1">
-                  {currentSecResult.message}
-                  {currentSecResult.retryAfterSeconds !== null
-                    ? ` Try again in about ${currentSecResult.retryAfterSeconds} seconds.`
-                    : ''}
-                </p>
-              </div>
-            )}
+          {currentSecResult?.status === 'error' && (
+            <div
+              className="mt-4 rounded-md border border-brick-border bg-brick-soft p-3 text-sm text-brick"
+              role="status"
+            >
+              Live SEC EDGAR search is unavailable right now (
+              {currentSecResult.message}).
+            </div>
+          )}
 
-            {currentSecResult?.status === 'error' && (
-              <div
-                className="mt-5 rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700"
-                role="status"
-              >
-                Live SEC EDGAR search is unavailable right now ({currentSecResult.message}). Sample company search still works below.
-              </div>
-            )}
+          {currentSecResult?.status === 'success' && liveMatches.length === 0 && (
+            <p
+              className="mt-4 rounded-md border border-rule bg-surface-subtle p-3 text-sm text-ink-muted"
+              role="status"
+            >
+              No SEC EDGAR companies matched &ldquo;{trimmedQuery}&rdquo;.
+            </p>
+          )}
 
-            {liveMatches.length > 0 && (
-              <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-                {liveMatches.map((company) => (
-                  <li key={`${company.cik}-${company.ticker}`}>
-                    <Link
-                      className="block rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 hover:border-emerald-500 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                      to={`/sec/${encodeURIComponent(company.ticker)}`}
-                    >
-                      <span className="block font-semibold text-slate-900">
+          {liveMatches.length > 0 && (
+            <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              {liveMatches.map((company) => (
+                <li key={`${company.cik}-${company.ticker}`}>
+                  <Link
+                    className="block rounded-md border border-olive-border bg-olive-soft/40 p-3 transition-colors hover:border-olive hover:bg-olive-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+                    to={`/sec/${encodeURIComponent(company.ticker)}`}
+                  >
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="truncate font-semibold text-ink">
                         {company.title}
                       </span>
-                      <span className="mt-1 block text-sm text-slate-600">
-                        {company.ticker} · CIK {company.cik} · Form 10-K income statement
+                      <span className="shrink-0 text-xs font-semibold text-olive">
+                        {company.ticker}
                       </span>
-                      <span className="mt-3 inline-block rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
-                        SEC EDGAR filing data
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-
-        {results.length > 0 && (
-          <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xl font-semibold">Fictional sample companies</h2>
-              <Link
-                className="inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
-                to="/compare"
-              >
-                Compare sample companies
-                <span className="rounded-md bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-950">
-                  Sample data
-                </span>
-              </Link>
-            </div>
-            <p className="mt-2 text-slate-600">
-              Open a fictional company profile and its five years of sample statements.
-            </p>
-            <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-              {results.map((company) => (
-                <li key={company.ticker}>
-                  <Link
-                    className="block rounded-lg border border-slate-200 p-4 hover:border-blue-500 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-                    to={`/companies/${company.ticker}`}
-                  >
-                    <span className="block font-semibold text-slate-900">{company.name}</span>
-                    <span className="mt-1 block text-sm text-slate-600">
-                      {company.ticker} · {company.sector}
                     </span>
-                    <span className="mt-3 inline-block rounded-md bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
-                      Sample data
+                    <span className="mt-0.5 block text-xs text-ink-muted">
+                      CIK {company.cik} · Form 10-K filings
                     </span>
                   </Link>
                 </li>
               ))}
             </ul>
-          </section>
-        )}
+          )}
+        </section>
+
+        <section
+          aria-labelledby="featured-companies-heading"
+          className="rounded-lg border border-rule bg-surface p-4 shadow-sm sm:p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              className="text-lg font-semibold text-ink"
+              id="featured-companies-heading"
+            >
+              Featured companies
+            </h2>
+            <Link
+              className="text-xs font-medium text-olive hover:text-olive-hover hover:underline"
+              to="/compare?mode=sec&tickers=AAPL,MSFT,WMT,NVDA"
+            >
+              Compare AAPL, MSFT, WMT &amp; NVDA →
+            </Link>
+          </div>
+          <ul className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURED_COMPANIES.map((company) => (
+              <li key={company.ticker}>
+                <Link
+                  className="block rounded-md border border-rule bg-canvas/60 p-3.5 transition-colors hover:border-olive hover:bg-olive-soft/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+                  to={`/sec/${company.ticker}`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-semibold text-ink">{company.name}</span>
+                    <span className="text-xs font-semibold text-olive">
+                      {company.ticker}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-ink-muted">{company.note}</p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </main>
   )
