@@ -287,4 +287,85 @@ describe('multi-company SEC statement parsers', () => {
     })
     expect(walmart?.dilutedShares.source).not.toHaveProperty('periodStart')
   })
+
+  it('keeps DCF dollar inputs on fiscal year-end when DEI shares use a later cover date', () => {
+    const changedWalmart = structuredClone(snapshots.WMT)
+    const entityShares =
+      changedWalmart.facts.dei?.EntityCommonStockSharesOutstanding?.units
+        ?.shares
+    const latestEntityShares = entityShares?.find(
+      (fact) => fact.end === '2026-01-31',
+    )
+    if (!latestEntityShares) throw new Error('WMT DEI share fixture missing.')
+    latestEntityShares.end = '2026-02-27'
+
+    const valuation = parseSecMultiCompanyValuationInputs(
+      changedWalmart,
+      'WMT',
+      '0000104169',
+    )
+
+    expect(valuation).toMatchObject({
+      fiscalYear: 2026,
+      periodEnd: '2026-01-31',
+      revenue: {
+        value: 706_400_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      operatingIncome: {
+        value: 29_800_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      netIncome: {
+        value: 17_000_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      operatingCashFlow: {
+        value: 35_000_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      capitalExpenditures: {
+        value: -15_000_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      depreciationAndAmortization: {
+        value: 13_000_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      cashAndCashEquivalents: {
+        value: 10_500_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      shortTermInvestments: {
+        value: 2_500_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      shortTermDebt: {
+        value: 9_000_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      longTermDebt: {
+        value: 38_000_000_000,
+        unit: 'USD',
+        source: { periodEnd: '2026-01-31' },
+      },
+      dilutedShares: {
+        value: 7_900_000_000,
+        unit: 'shares',
+        source: {
+          tag: 'dei:EntityCommonStockSharesOutstanding',
+          periodEnd: '2026-02-27',
+        },
+      },
+    })
+  })
 })

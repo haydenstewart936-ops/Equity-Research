@@ -16,6 +16,7 @@ import { parseSecMultiCompanyIncomeStatement } from './secMultiCompany.js'
 
 const ANNUAL_MIN_DURATION_DAYS = 330
 const ANNUAL_MAX_DURATION_DAYS = 400
+const MAX_DEI_SHARE_DATE_LAG_DAYS = 90
 const ANNUAL_FORMS = ['10-K', '10-K/A'] as const
 
 type AnnualForm = (typeof ANNUAL_FORMS)[number]
@@ -213,6 +214,30 @@ function latestFiledCandidate(
     .filter((candidate) => candidate.fact.end === periodEnd)
     .sort(
       (left, right) =>
+        right.fact.filed.localeCompare(left.fact.filed) ||
+        right.fact.accn.localeCompare(left.fact.accn) ||
+        left.tagOrder - right.tagOrder,
+    )[0]
+}
+
+function latestEntityShareCandidate(
+  candidates: FactCandidate[],
+  periodEnd: string,
+): FactCandidate | undefined {
+  const periodEndTime = Date.parse(`${periodEnd}T00:00:00Z`)
+  return candidates
+    .filter((candidate) => {
+      const daysAfterPeriodEnd =
+        (Date.parse(`${candidate.fact.end}T00:00:00Z`) - periodEndTime) /
+        (24 * 60 * 60 * 1000)
+      return (
+        daysAfterPeriodEnd >= 0 &&
+        daysAfterPeriodEnd <= MAX_DEI_SHARE_DATE_LAG_DAYS
+      )
+    })
+    .sort(
+      (left, right) =>
+        right.fact.end.localeCompare(left.fact.end) ||
         right.fact.filed.localeCompare(left.fact.filed) ||
         right.fact.accn.localeCompare(left.fact.accn) ||
         left.tagOrder - right.tagOrder,
@@ -610,11 +635,9 @@ export function parseSecMultiCompanyValuationInputs(
     'instant',
     'dei',
   )
-  const shares = [...weightedAverageShares, ...entityShares]
   const periodEnd = latestPeriodEnd([
     ...Object.values(balance),
     ...Object.values(cashFlow),
-    shares,
   ], income.years.map((year) => year.periodEnd))
   if (!periodEnd) {
     throw new Error('No annual SEC period is available for valuation inputs.')
@@ -622,7 +645,7 @@ export function parseSecMultiCompanyValuationInputs(
   const incomeYear = income.years.find((year) => year.periodEnd === periodEnd)
   const selectedShares =
     latestFiledCandidate(weightedAverageShares, periodEnd) ??
-    latestFiledCandidate(entityShares, periodEnd)
+    latestEntityShareCandidate(entityShares, periodEnd)
   const dilutedShares =
     selectedShares && isDurationCandidate(selectedShares)
       ? {
