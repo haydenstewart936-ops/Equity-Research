@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import { formatSecPercent } from '../data/secIncomeStatement'
+import {
+  formatSecDate,
+  formatSecPercent,
+  formatSecPeriodRange,
+  safeSecFilingUrl,
+} from '../data/secIncomeStatement'
 import {
   buildDefaultSecDcfFields,
   calculateSecDcf,
@@ -37,9 +42,9 @@ const FIELDS: ReadonlyArray<FieldDefinition> = [
   },
   {
     key: 'dilutedSharesMillions',
-    label: 'Diluted shares outstanding',
-    unit: 'millions',
-    step: '1',
+    label: 'Weighted-average diluted shares',
+    unit: 'million shares',
+    step: '0.000001',
     group: 'market',
   },
   {
@@ -177,6 +182,18 @@ export function SecDcfPanel({
 
   function renderField(definition: FieldDefinition) {
     const error = parsed.valid ? undefined : parsed.fieldErrors[definition.key]
+    const isDilutedSharesField =
+      definition.key === 'dilutedSharesMillions'
+    const source = isDilutedSharesField
+      ? defaults.meta.dilutedSharesSource
+      : null
+    const sourceUrl = safeSecFilingUrl(source?.filingUrl)
+    const describedBy = [
+      error ? `sec-dcf-err-${definition.key}` : null,
+      isDilutedSharesField ? 'sec-dcf-diluted-shares-source' : null,
+    ]
+      .filter(Boolean)
+      .join(' ')
     return (
       <div key={definition.key}>
         <label
@@ -193,7 +210,7 @@ export function SecDcfPanel({
           }`}
         >
           <input
-            aria-describedby={error ? `sec-dcf-err-${definition.key}` : undefined}
+            aria-describedby={describedBy || undefined}
             aria-invalid={Boolean(error)}
             className="min-w-0 flex-1 rounded-l-md px-3 py-2 text-right text-sm tabular-nums outline-none"
             id={`sec-dcf-${definition.key}`}
@@ -213,6 +230,38 @@ export function SecDcfPanel({
             id={`sec-dcf-err-${definition.key}`}
           >
             {error}
+          </p>
+        )}
+        {isDilutedSharesField && (
+          <p
+            className="mt-1 text-xs text-slate-600"
+            id="sec-dcf-diluted-shares-source"
+          >
+            {source ? (
+              <>
+                SEC weighted-average diluted shares for{' '}
+                {formatSecPeriodRange(
+                  source.period.start,
+                  source.period.end,
+                )}
+                . Source tag: <code>{source.tag}</code>;{' '}
+                {sourceUrl ? (
+                  <a
+                    className="font-medium text-emerald-800 underline"
+                    href={sourceUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    Form {source.form}, filed {formatSecDate(source.filed)}
+                  </a>
+                ) : (
+                  <>Form {source.form}, filed {formatSecDate(source.filed)}</>
+                )}
+                .
+              </>
+            ) : (
+              'No SEC weighted-average diluted share fact is available for this annual period; the field is left blank.'
+            )}
           </p>
         )}
       </div>
@@ -237,7 +286,7 @@ export function SecDcfPanel({
           onClick={() => setFields(defaults.fields)}
           type="button"
         >
-          Reset to 10-K defaults
+          Reset to defaults
         </button>
       </div>
 
@@ -255,12 +304,14 @@ export function SecDcfPanel({
             Market price &amp; share count inputs
           </h3>
           <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
-            User input — not live market data
+            Share price is a user input
           </span>
         </div>
         <p className="mt-1 text-xs text-amber-900">
-          These starter values are editable placeholders, not live market quotes.
-          Update them with current market data before relying on any implied valuation.
+          The share price is an editable placeholder, not a live quote. Diluted
+          shares default from SEC Company Facts (source shown under the field).
+          Update the price with current market data before relying on any implied
+          valuation.
         </p>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           {FIELDS.filter((field) => field.group === 'market').map(renderField)}

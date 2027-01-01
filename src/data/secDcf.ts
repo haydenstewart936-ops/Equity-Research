@@ -4,6 +4,7 @@ import type {
   SecAaplBalanceSheetResponse,
   SecAaplCashFlowStatementResponse,
   SecAaplIncomeStatementResponse,
+  SecIncomeStatementSource,
 } from '../types/sec'
 
 export interface SecDcfAssumptions {
@@ -50,6 +51,7 @@ export interface SecDcfBaselineMeta {
   fiscalYear: number
   periodEndLabel: string
   missingItems: string[]
+  dilutedSharesSource: SecIncomeStatementSource | null
 }
 
 export interface SecDcfForecastYear {
@@ -127,6 +129,10 @@ export function buildDefaultSecDcfFields(
   const missingItems: string[] = []
   const revUsd = latestIncome?.revenue.value ?? null
   const opIncUsd = latestIncome?.operatingIncome.value ?? null
+  const dilutedShares =
+    latestIncome?.weightedAverageDilutedShares?.value ?? null
+  const dilutedSharesSource =
+    latestIncome?.weightedAverageDilutedShares?.source ?? null
   const daUsd = latestCashFlow?.depreciationAndAmortization.value ?? null
   const capexUsd = latestCashFlow?.propertyPlantAndEquipmentPurchases.value ?? null
   const totalDebtUsd = latestBalance
@@ -146,6 +152,9 @@ export function buildDefaultSecDcfFields(
 
   if (revUsd === null || revUsd <= 0) missingItems.push('Revenue')
   if (opIncUsd === null) missingItems.push('Operating income')
+  if (dilutedShares === null || dilutedShares <= 0) {
+    missingItems.push('Weighted-average diluted shares')
+  }
   if (daUsd === null) missingItems.push('D&A')
   if (capexUsd === null) missingItems.push('CapEx')
   if (totalDebtUsd === null) missingItems.push('Total debt')
@@ -160,6 +169,7 @@ export function buildDefaultSecDcfFields(
         latestIncome?.periodEnd ?? latestBalance?.periodEnd ?? null,
       ),
       missingItems,
+      dilutedSharesSource,
     },
     fields: {
       baseRevenueUsdMillions:
@@ -189,9 +199,12 @@ export function buildDefaultSecDcfFields(
         totalDebtUsd !== null ? roundField(totalDebtUsd / 1_000_000, 0) : '',
       cashAndSecuritiesUsdMillions:
         cashSecUsd !== null ? roundField(cashSecUsd / 1_000_000, 0) : '',
-      // Explicit editable user-input placeholders — never live market quotes.
+      // The market price remains a user-input placeholder, not a live quote.
       currentSharePriceUsd: '225.00',
-      dilutedSharesMillions: '15200',
+      dilutedSharesMillions:
+        dilutedShares !== null && dilutedShares > 0
+          ? String(dilutedShares / 1_000_000)
+          : '',
     },
   }
 }

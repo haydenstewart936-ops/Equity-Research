@@ -154,6 +154,19 @@ describe('buildDefaultSecDcfFields and parseSecDcfFields', () => {
           revenue: wrap(478_834_000_000),
           operatingIncome: wrap(158_063_000_000),
           netIncome: wrap(132_175_000_000),
+          weightedAverageDilutedShares: {
+            value: 14_720_306_000,
+            unit: 'shares',
+            source: {
+              tag: 'WeightedAverageNumberOfDilutedSharesOutstanding',
+              form: '10-K',
+              accessionNumber: '0000320193-26-000026',
+              filed: '2026-11-03',
+              filingUrl:
+                'https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.html',
+              period: { start: '2025-09-28', end: '2026-09-26' },
+            },
+          },
         },
       ],
     } as SecAaplIncomeStatementResponse
@@ -204,6 +217,13 @@ describe('buildDefaultSecDcfFields and parseSecDcfFields', () => {
     expect(fields.capexPercentOfRevenue).toBe('1.9')
     expect(fields.totalDebtUsdMillions).toBe('80111')
     expect(fields.cashAndSecuritiesUsdMillions).toBe('136935')
+    expect(fields.dilutedSharesMillions).toBe('14720.306')
+    expect(meta.dilutedSharesSource).toMatchObject({
+      tag: 'WeightedAverageNumberOfDilutedSharesOutstanding',
+      form: '10-K',
+      filed: '2026-11-03',
+      period: { start: '2025-09-28', end: '2026-09-26' },
+    })
 
     const parsed = parseSecDcfFields(fields, meta.fiscalYear)
     expect(parsed.valid).toBe(true)
@@ -223,5 +243,27 @@ describe('buildDefaultSecDcfFields and parseSecDcfFields', () => {
       expect(invalid.fieldErrors.dilutedSharesMillions).toBeTruthy()
       expect(invalid.fieldErrors.taxRate).toBeTruthy()
     }
+
+    const missingSharesIncome = {
+      ...income,
+      years: income.years.map((year) => ({
+        ...year,
+        weightedAverageDilutedShares: {
+          value: null,
+          unit: null,
+          source: null,
+        },
+      })),
+    }
+    const missingShares = buildDefaultSecDcfFields(
+      missingSharesIncome,
+      balance,
+      cashFlow,
+    )
+    expect(missingShares.fields.dilutedSharesMillions).toBe('')
+    expect(missingShares.meta.dilutedSharesSource).toBeNull()
+    expect(missingShares.meta.missingItems).toContain(
+      'Weighted-average diluted shares',
+    )
   })
 })

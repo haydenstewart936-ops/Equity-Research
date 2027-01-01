@@ -4,7 +4,7 @@ The fixed `/api/aapl/*` endpoints serve Apple (AAPL, CIK 0000320193) and return 
 
 | Endpoint | Response |
 | --- | --- |
-| `GET /api/aapl/income-statement` | Revenue, operating income, and net income |
+| `GET /api/aapl/income-statement` | Revenue, operating income, net income, and weighted-average diluted shares |
 | `GET /api/aapl/balance-sheet` | Current and noncurrent assets, liabilities, and shareholders' equity |
 | `GET /api/aapl/cash-flow` | Operating, investing, and financing cash flows |
 
@@ -49,8 +49,9 @@ For a deployed Vercel project, configure `SEC_USER_AGENT` as a server environmen
 
 ## Apple-specific selection rules
 
-- Only USD facts from Forms 10-K and 10-K/A are considered.
+- Only facts from Forms 10-K and 10-K/A are considered; financial statement amounts use USD.
 - Income statement and cash flow facts are duration facts. Their `start` and `end` dates must span 330 to 400 days, which includes Apple's 52- and 53-week fiscal years and excludes quarterly and year-to-date facts.
+- Weighted-average diluted shares use the annual `WeightedAverageNumberOfDilutedSharesOutstanding` fact in `shares`, matched to the income statement period end. The DCF uses this value only; if it is absent, its input remains blank. The displayed source includes the period, XBRL tag, and SEC filing link.
 - Balance sheet facts are instant facts: they must have an `end` date and no `start` date. They are not tested against the 330–400 day duration window.
 - The five most recent distinct period end dates determine the years. The XBRL `fy` field is not used to select or label a period.
 - For a period end, the latest `filed` fact wins before tag preference is considered. Alternate standard tags are checked when Apple's preferred tag is absent. A newer 10-K/A using an alternate tag therefore replaces an older preferred-tag fact.

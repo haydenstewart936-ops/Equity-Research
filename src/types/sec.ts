@@ -18,12 +18,19 @@ export interface SecIncomeStatementValue {
   source: SecIncomeStatementSource | null
 }
 
+export interface SecShareCountValue {
+  value: number | null
+  unit: 'shares' | null
+  source: SecIncomeStatementSource | null
+}
+
 export interface SecAnnualIncomeStatement {
   fiscalYear: number
   periodEnd: string
   revenue: SecIncomeStatementValue
   operatingIncome: SecIncomeStatementValue
   netIncome: SecIncomeStatementValue
+  weightedAverageDilutedShares?: SecShareCountValue
 }
 
 export interface SecAaplIncomeStatementResponse {
