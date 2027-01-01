@@ -19,8 +19,11 @@
   },
   "include": [
     "api/**/*.ts",
+    "src/lib/secTickerLookup.ts",
+    "src/lib/secMultiCompany.ts",
     "src/lib/secCompanyFacts.ts",
     "src/lib/secCompanyStatements.ts",
+    "src/types/secMultiCompany.ts",
     "src/types/sec.ts"
   ]
 }
