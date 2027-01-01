@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { SecBalanceSheetChart } from '../components/SecBalanceSheetChart'
+import { SecCashFlowChart } from '../components/SecCashFlowChart'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import { SecStatementTable } from '../components/SecStatementTable'
 import {
@@ -415,19 +417,25 @@ export function SecAaplPage() {
             )}
 
             {activeTab === 'balance' && balanceState.status === 'success' && (
-              <SecStatementTable
-                onUnitChange={setUnit}
-                statement={mapSecBalanceSheet(balanceState.data, unit)}
-                unit={unit}
-              />
+              <div className="space-y-8">
+                <SecStatementTable
+                  onUnitChange={setUnit}
+                  statement={mapSecBalanceSheet(balanceState.data, unit)}
+                  unit={unit}
+                />
+                <SecBalanceSheetChart data={balanceState.data} unit={unit} />
+              </div>
             )}
 
             {activeTab === 'cashFlow' && cashFlowState.status === 'success' && (
-              <SecStatementTable
-                onUnitChange={setUnit}
-                statement={mapSecCashFlowStatement(cashFlowState.data, unit)}
-                unit={unit}
-              />
+              <div className="space-y-8">
+                <SecStatementTable
+                  onUnitChange={setUnit}
+                  statement={mapSecCashFlowStatement(cashFlowState.data, unit)}
+                  unit={unit}
+                />
+                <SecCashFlowChart data={cashFlowState.data} unit={unit} />
+              </div>
             )}
           </div>
         </section>
