@@ -9,9 +9,43 @@ export function HomePage() {
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12 text-slate-900 sm:py-16">
       <div className="mx-auto max-w-5xl">
-        <p className="mb-3 text-sm font-medium text-slate-500">Sample data only.</p>
+        <p className="mb-3 text-sm font-medium text-slate-500">
+          Fictional sample companies and real SEC EDGAR filing data are labeled separately.
+        </p>
         <h1 className="text-4xl font-semibold tracking-tight">Equity Research</h1>
-        <section className="mt-10 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+
+        <section
+          aria-labelledby="sec-edgar-heading"
+          className="mt-10 rounded-xl border border-emerald-200 bg-white p-6 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-semibold text-slate-900" id="sec-edgar-heading">
+              Real SEC EDGAR filing data
+            </h2>
+            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+              SEC EDGAR filing data
+            </span>
+          </div>
+          <p className="mt-2 text-slate-600">
+            View five fiscal years of audited annual income statement figures reported directly in SEC Form 10-K filings.
+          </p>
+          <div className="mt-5">
+            <Link
+              className="block max-w-md rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 hover:border-emerald-500 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              to="/sec/AAPL"
+            >
+              <span className="block font-semibold text-slate-900">Apple Inc.</span>
+              <span className="mt-1 block text-sm text-slate-600">
+                AAPL · CIK 0000320193 · Form 10-K income statement
+              </span>
+              <span className="mt-3 inline-block rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                SEC EDGAR filing data
+              </span>
+            </Link>
+          </div>
+        </section>
+
+        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-xl font-semibold">Fictional sample companies</h2>
           <p className="mt-2 text-slate-600">
             Search by company name or ticker to open a company profile and its five years of sample statements.
