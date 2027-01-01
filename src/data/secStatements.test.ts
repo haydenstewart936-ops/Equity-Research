@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SecFetchError } from './secIncomeStatement'
 import {
+  calculateSecBalanceSheetSnapshot,
+  calculateSecCashFlowSnapshot,
   fetchAaplBalanceSheet,
   fetchAaplCashFlow,
   isValidBalanceSheetResponse,
@@ -476,5 +478,148 @@ describe('fetchAaplBalanceSheet and fetchAaplCashFlow', () => {
     await expect(
       fetchAaplCashFlow({ fetchImpl: htmlFetch }),
     ).rejects.toMatchObject({ kind: 'invalid-response', status: 200 })
+  })
+})
+
+describe('calculateSecBalanceSheetSnapshot', () => {
+  it('computes hand-checked Apple FY2026 Current Ratio, Total Debt, and Net Cash', () => {
+    const response = makeBalanceSheetResponse()
+    const fy2026 = response.years[0]
+    fy2026.totalCurrentAssets = bsVal(173_857_000_000, '2026-09-26')
+    fy2026.totalCurrentLiabilities = bsVal(169_915_000_000, '2026-09-26')
+    fy2026.commercialPaper = bsVal(1_997_000_000, '2026-09-26')
+    fy2026.currentTermDebt = bsVal(9_906_000_000, '2026-09-26')
+    fy2026.noncurrentTermDebt = bsVal(68_208_000_000, '2026-09-26')
+    fy2026.cashAndCashEquivalents = bsVal(36_305_000_000, '2026-09-26')
+    fy2026.currentMarketableSecurities = bsVal(20_417_000_000, '2026-09-26')
+    fy2026.noncurrentMarketableSecurities = bsVal(80_213_000_000, '2026-09-26')
+
+    const snapshotMillions = calculateSecBalanceSheetSnapshot(response, 'millions')
+    const snapshotBillions = calculateSecBalanceSheetSnapshot(response, 'billions')
+
+    const ratio = snapshotMillions.rows.find((row) => row.id === 'currentRatio')
+    const debtM = snapshotMillions.rows.find((row) => row.id === 'totalDebt')
+    const netCashM = snapshotMillions.rows.find((row) => row.id === 'netCashOrDebt')
+    const debtB = snapshotBillions.rows.find((row) => row.id === 'totalDebt')
+    const netCashB = snapshotBillions.rows.find((row) => row.id === 'netCashOrDebt')
+
+    // FY2026 is index 1 because years are sorted ascending
+    expect(ratio?.cells[1].formattedValue).toBe('1.02x')
+    expect(ratio?.cells[1].value).toBeCloseTo(173_857 / 169_915, 6)
+    expect(debtM?.cells[1].value).toBe(80_111_000_000)
+    expect(debtM?.cells[1].formattedValue).toBe('$80,111M')
+    expect(debtB?.cells[1].formattedValue).toBe('$80.11B')
+    expect(netCashM?.cells[1].value).toBe(56_824_000_000)
+    expect(netCashM?.cells[1].formattedValue).toBe('$56,824M')
+    expect(netCashB?.cells[1].formattedValue).toBe('$56.82B')
+    expect(mapSecBalanceSheet(response, 'millions').snapshot).toEqual(
+      snapshotMillions,
+    )
+  })
+
+  it('formats net debt in parentheses when total debt exceeds cash and securities', () => {
+    const response = makeBalanceSheetResponse()
+    const fy2026 = response.years[0]
+    fy2026.cashAndCashEquivalents = bsVal(10_000_000_000, '2026-09-26')
+    fy2026.currentMarketableSecurities = bsVal(5_000_000_000, '2026-09-26')
+    fy2026.noncurrentMarketableSecurities = bsVal(5_000_000_000, '2026-09-26')
+    fy2026.commercialPaper = bsVal(0, '2026-09-26')
+    fy2026.currentTermDebt = bsVal(10_000_000_000, '2026-09-26')
+    fy2026.noncurrentTermDebt = bsVal(25_000_000_000, '2026-09-26')
+
+    const snapshot = calculateSecBalanceSheetSnapshot(response, 'billions')
+    const netCash = snapshot.rows.find((row) => row.id === 'netCashOrDebt')
+    expect(netCash?.cells[1].value).toBe(-15_000_000_000)
+    expect(netCash?.cells[1].formattedValue).toBe('($15.00B)')
+  })
+
+  it('returns Unavailable for null inputs and Not meaningful for zero or negative Current Liabilities', () => {
+    const response = makeBalanceSheetResponse()
+    // FY2025: zero current liabilities and null commercial paper
+    response.years[1].totalCurrentLiabilities = bsVal(0, '2025-09-27')
+    response.years[1].commercialPaper = bsVal(null, '2025-09-27')
+    // FY2026: negative current liabilities and null marketable securities
+    response.years[0].totalCurrentLiabilities = bsVal(-5_000_000_000, '2026-09-26')
+    response.years[0].noncurrentMarketableSecurities = bsVal(null, '2026-09-26')
+
+    const snapshot = calculateSecBalanceSheetSnapshot(response, 'millions')
+    const ratio = snapshot.rows.find((row) => row.id === 'currentRatio')
+    const debt = snapshot.rows.find((row) => row.id === 'totalDebt')
+    const netCash = snapshot.rows.find((row) => row.id === 'netCashOrDebt')
+
+    expect(ratio?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Not meaningful',
+      'Not meaningful',
+    ])
+    expect(debt?.cells[0].formattedValue).toBe('Unavailable')
+    expect(netCash?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Unavailable',
+      'Unavailable',
+    ])
+  })
+
+  it('returns Unavailable for Current Ratio when either input is null', () => {
+    const response = makeBalanceSheetResponse()
+    response.years[1].totalCurrentAssets = bsVal(null, '2025-09-27')
+    response.years[0].totalCurrentLiabilities = bsVal(null, '2026-09-26')
+
+    const snapshot = calculateSecBalanceSheetSnapshot(response, 'billions')
+    const ratio = snapshot.rows.find((row) => row.id === 'currentRatio')
+
+    expect(ratio?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Unavailable',
+      'Unavailable',
+    ])
+  })
+})
+
+describe('calculateSecCashFlowSnapshot', () => {
+  it('computes hand-checked Apple FY2026 Free Cash Flow without double-negating CapEx', () => {
+    const response = makeCashFlowResponse()
+    response.years[0].netCashFromOperatingActivities = cfVal(
+      145_097_000_000,
+      '2025-09-28',
+      '2026-09-26',
+    )
+    response.years[0].propertyPlantAndEquipmentPurchases = cfVal(
+      -9_041_000_000,
+      '2025-09-28',
+      '2026-09-26',
+    )
+
+    const snapshotM = calculateSecCashFlowSnapshot(response, 'millions')
+    const snapshotB = calculateSecCashFlowSnapshot(response, 'billions')
+    const fcfM = snapshotM.rows.find((row) => row.id === 'freeCashFlow')
+    const fcfB = snapshotB.rows.find((row) => row.id === 'freeCashFlow')
+
+    // $145,097M + (-$9,041M) = $136,056M
+    expect(fcfM?.cells[1].value).toBe(136_056_000_000)
+    expect(fcfM?.cells[1].formattedValue).toBe('$136,056M')
+    expect(fcfB?.cells[1].formattedValue).toBe('$136.06B')
+    expect(mapSecCashFlowStatement(response, 'millions').snapshot).toEqual(
+      snapshotM,
+    )
+  })
+
+  it('returns Unavailable when operating cash flow or CapEx is null', () => {
+    const response = makeCashFlowResponse()
+    response.years[1].netCashFromOperatingActivities = cfVal(
+      null,
+      '2024-09-29',
+      '2025-09-27',
+    )
+    response.years[0].propertyPlantAndEquipmentPurchases = cfVal(
+      null,
+      '2025-09-28',
+      '2026-09-26',
+    )
+
+    const snapshot = calculateSecCashFlowSnapshot(response, 'millions')
+    const fcf = snapshot.rows.find((row) => row.id === 'freeCashFlow')
+
+    expect(fcf?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Unavailable',
+      'Unavailable',
+    ])
   })
 })

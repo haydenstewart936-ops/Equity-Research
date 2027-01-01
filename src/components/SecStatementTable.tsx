@@ -169,6 +169,66 @@ export function SecStatementTable({
         </p>
       </div>
 
+      {statement.snapshot && statement.snapshot.rows.length > 0 && (
+        <section aria-label={statement.snapshot.title}>
+          <h3 className="text-lg font-semibold text-slate-900">
+            {statement.snapshot.title}
+          </h3>
+          <p className="mt-1 text-sm text-slate-600">
+            {statement.snapshot.subtitle}
+          </p>
+          <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+              <thead className="bg-slate-50">
+                <tr className="border-b border-slate-200">
+                  <th className="px-4 py-2.5 font-semibold text-slate-900" scope="col">
+                    Metric
+                  </th>
+                  {statement.fiscalYears.map((fy) => (
+                    <th
+                      className="px-4 py-2.5 text-right font-semibold text-slate-900"
+                      key={`snapshot-head-${fy.periodEnd}`}
+                      scope="col"
+                    >
+                      {fy.fiscalYearLabel}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {statement.snapshot.rows.map((row) => (
+                  <tr
+                    className="border-b border-slate-100 text-slate-800 last:border-b-0"
+                    key={row.id}
+                  >
+                    <th className="px-4 py-2.5 text-left align-top font-medium" scope="row">
+                      <span className="block">{row.label}</span>
+                      <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                        {row.description}
+                      </span>
+                    </th>
+                    {row.cells.map((cell) => (
+                      <td
+                        className="px-4 py-2.5 text-right align-top tabular-nums"
+                        key={`${row.id}-${cell.periodEnd}`}
+                      >
+                        {cell.value === null ? (
+                          <span className="font-normal italic text-slate-500">
+                            {cell.formattedValue}
+                          </span>
+                        ) : (
+                          cell.formattedValue
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {statement.filings.length > 0 && (
         <section aria-label="Source SEC filings">
           <h3 className="text-lg font-semibold text-slate-900">
