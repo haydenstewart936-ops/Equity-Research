@@ -34,7 +34,7 @@ describe('GET /api/sec/:ticker/income-statement', () => {
     expect(body.cik).toBe('0000104169')
     expect(body.years).toHaveLength(5)
     expect(body.years.at(-1)).toMatchObject({
-      fiscalYear: 2025,
+      fiscalYear: 2026,
       periodEnd: '2026-01-31',
       revenue: { value: 706_413_000_000, unit: 'USD' },
       operatingIncome: { value: 29_825_000_000, unit: 'USD' },

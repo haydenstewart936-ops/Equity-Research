@@ -28,7 +28,7 @@ describe('SEC multi-company parser', () => {
     ])
   })
 
-  it('returns five annual periods with fiscal years based on the period midpoint', () => {
+  it('labels five annual periods with the calendar year of period end', () => {
     const walmart = parseSecMultiCompanyIncomeStatement(
       fixture.companyFacts.WMT,
       'wmt',
@@ -42,11 +42,35 @@ describe('SEC multi-company parser', () => {
 
     expect(walmart.years).toHaveLength(5)
     expect(walmart.years.at(-1)).toMatchObject({
-      fiscalYear: 2025,
+      fiscalYear: 2026,
       periodEnd: '2026-01-31',
     })
     expect(nvidia.years.find((year) => year.periodEnd === '2025-01-26'))
-      .toMatchObject({ fiscalYear: 2024 })
+      .toMatchObject({ fiscalYear: 2025 })
+  })
+
+  it('matches class-share tickers whether the search uses a dot or hyphen', () => {
+    const hyphenDirectory = parseSecCompanyTickerDirectory({
+      '0': {
+        cik_str: 1067983,
+        ticker: 'BRK-B',
+        title: 'Berkshire Hathaway Inc.',
+      },
+    })
+    const dotDirectory = parseSecCompanyTickerDirectory({
+      '0': {
+        cik_str: 1067983,
+        ticker: 'BRK.B',
+        title: 'Berkshire Hathaway Inc.',
+      },
+    })
+
+    expect(searchSecCompanies(hyphenDirectory, 'BRK.B')).toMatchObject([
+      { ticker: 'BRK-B', cik: '0001067983' },
+    ])
+    expect(searchSecCompanies(dotDirectory, 'BRK-B')).toMatchObject([
+      { ticker: 'BRK.B', cik: '0001067983' },
+    ])
   })
 
   it('uses NetIncomeLoss and does not substitute the different ProfitLoss measure', () => {

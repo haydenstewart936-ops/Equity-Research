@@ -135,14 +135,23 @@ export function searchSecCompanies(
   return directory.companies
     .filter(
       (company) =>
-        company.ticker.includes(normalizedQuery) ||
+        company.ticker.replaceAll('.', '-').includes(
+          normalizedQuery.replaceAll('.', '-'),
+        ) ||
         company.title.toLocaleUpperCase('en-US').includes(normalizedQuery),
     )
     .sort((left, right) => {
-      const leftExact = left.ticker === normalizedQuery ? 0 : 1
-      const rightExact = right.ticker === normalizedQuery ? 0 : 1
-      const leftPrefix = left.ticker.startsWith(normalizedQuery) ? 0 : 1
-      const rightPrefix = right.ticker.startsWith(normalizedQuery) ? 0 : 1
+      const normalizedLeftTicker = left.ticker.replaceAll('.', '-')
+      const normalizedRightTicker = right.ticker.replaceAll('.', '-')
+      const normalizedTickerQuery = normalizedQuery.replaceAll('.', '-')
+      const leftExact = normalizedLeftTicker === normalizedTickerQuery ? 0 : 1
+      const rightExact = normalizedRightTicker === normalizedTickerQuery ? 0 : 1
+      const leftPrefix = normalizedLeftTicker.startsWith(normalizedTickerQuery)
+        ? 0
+        : 1
+      const rightPrefix = normalizedRightTicker.startsWith(normalizedTickerQuery)
+        ? 0
+        : 1
       return (
         leftExact - rightExact ||
         leftPrefix - rightPrefix ||
@@ -218,6 +227,7 @@ export function createCachedSecMultiCompanyClient(
           Accept: 'application/json',
           'User-Agent': userAgent,
         },
+        signal: AbortSignal.timeout(15_000),
       })
 
       if (response.status === 429) {
@@ -404,10 +414,8 @@ function valueForPeriod(
   return { value: candidate.fact.val, unit: 'USD', source }
 }
 
-function fiscalYearForPeriod(start: string, end: string): number {
-  const startMs = Date.parse(`${start}T00:00:00Z`)
-  const endMs = Date.parse(`${end}T00:00:00Z`)
-  return new Date((startMs + endMs) / 2).getUTCFullYear()
+function fiscalYearForPeriodEnd(periodEnd: string): number {
+  return Number(periodEnd.slice(0, 4))
 }
 
 export function parseSecMultiCompanyIncomeStatement(
@@ -438,7 +446,7 @@ export function parseSecMultiCompanyIncomeStatement(
     if (!periodStart) throw new Error('Annual SEC period is missing its start date.')
 
     return {
-      fiscalYear: fiscalYearForPeriod(periodStart, periodEnd),
+      fiscalYear: fiscalYearForPeriodEnd(periodEnd),
       periodEnd,
       revenue: valueForPeriod(candidates.revenue, periodEnd, normalizedCik),
       operatingIncome: valueForPeriod(
