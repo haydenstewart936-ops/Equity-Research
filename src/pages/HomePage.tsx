@@ -8,9 +8,18 @@ import {
 import { WatchlistSection } from '../components/WatchlistSection'
 import {
   fetchSecRecentFilings,
+  parseSecRecentFilingsResponse,
   splitRecentFilings,
+  type SecRecentFiling,
 } from '../data/secFilings'
-import { SecFetchError } from '../data/secIncomeStatement'
+import {
+  parseRetryAfterHeader,
+  SecFetchError,
+} from '../data/secIncomeStatement'
+import {
+  loadSavedResearch,
+  savedResearchErrorMessage,
+} from '../data/savedResearch'
 import {
   SEC_SEARCH_DEBOUNCE_MS,
   searchSecCompanies,
@@ -40,6 +49,105 @@ type LiveSecSearchResult =
     }
   | { query: string; status: 'error'; message: string }
 
+type RecentFilingsMode = 'featured' | 'watchlist'
+
+async function fetchWatchlistRecentFilings(
+  tickers: string[],
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({ tickers: tickers.join(',') })
+  let response: Response
+
+  try {
+    response = await fetch(`/api/sec/recent-filings?${query}`, {
+      headers: { Accept: 'application/json' },
+      signal,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error
+    }
+    throw new SecFetchError(
+      'Unable to reach the watchlist SEC filings feed right now.',
+      'network',
+    )
+  }
+
+  if (response.status === 429) {
+    throw new SecFetchError(
+      'SEC EDGAR rate limit reached. Try again shortly.',
+      'rate-limit',
+      {
+        status: 429,
+        retryAfterSeconds: parseRetryAfterHeader(
+          response.headers.get('Retry-After'),
+        ),
+      },
+    )
+  }
+  if (!response.ok) {
+    throw new SecFetchError(
+      `Unable to load watchlist filings (HTTP ${response.status}).`,
+      'http',
+      { status: response.status },
+    )
+  }
+
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    throw new SecFetchError(
+      'Received an unexpected response instead of watchlist filings JSON.',
+      'invalid-response',
+      { status: response.status },
+    )
+  }
+
+  const parsed = parseSecRecentFilingsResponse(payload)
+  if (!parsed) {
+    throw new SecFetchError(
+      'The watchlist filings response did not match the expected format.',
+      'invalid-response',
+      { status: response.status },
+    )
+  }
+
+  return parsed
+}
+
+async function fetchRecentFilingsForMode(
+  mode: RecentFilingsMode,
+  signal: AbortSignal,
+): Promise<{ filings: SecRecentFiling[]; watchlistEmpty: boolean }> {
+  if (mode === 'featured') {
+    const response = await fetchSecRecentFilings({ signal })
+    return { filings: response.filings, watchlistEmpty: false }
+  }
+
+  const savedResearch = await loadSavedResearch()
+  if (!savedResearch.ok) {
+    throw new SecFetchError(
+      savedResearchErrorMessage(savedResearch.error),
+      'network',
+    )
+  }
+
+  if (signal.aborted) {
+    throw new DOMException('The operation was aborted.', 'AbortError')
+  }
+
+  const tickers = savedResearch.value.watchlist
+    .slice(0, 6)
+    .map((item) => item.ticker)
+  if (tickers.length === 0) {
+    return { filings: [], watchlistEmpty: true }
+  }
+
+  const response = await fetchWatchlistRecentFilings(tickers, signal)
+  return { filings: response.filings, watchlistEmpty: false }
+}
+
 function toFilingsErrorState(
   error: unknown,
 ): Exclude<RecentFilingsFeedState, { status: 'loading' | 'success' }> {
@@ -63,6 +171,9 @@ function toFilingsErrorState(
 
 export function HomePage() {
   const [query, setQuery] = useState('')
+  const [filingsMode, setFilingsMode] =
+    useState<RecentFilingsMode>('featured')
+  const [watchlistEmpty, setWatchlistEmpty] = useState(false)
   const [secSearchResult, setSecSearchResult] =
     useState<LiveSecSearchResult | null>(null)
   const [filingsState, setFilingsState] = useState<RecentFilingsFeedState>({
@@ -72,33 +183,41 @@ export function HomePage() {
   const mountedRef = useRef(true)
   const filingsControllerRef = useRef<AbortController | null>(null)
 
-  const loadRecentFilings = useCallback(async () => {
-    filingsControllerRef.current?.abort()
-    const controller = new AbortController()
-    filingsControllerRef.current = controller
+  const loadRecentFilings = useCallback(
+    async (mode: RecentFilingsMode) => {
+      filingsControllerRef.current?.abort()
+      const controller = new AbortController()
+      filingsControllerRef.current = controller
 
-    setFilingsState({ status: 'loading' })
-    try {
-      const response = await fetchSecRecentFilings({
-        signal: controller.signal,
-      })
-      if (mountedRef.current) {
-        setFilingsState({ status: 'success', filings: response.filings })
+      setFilingsState({ status: 'loading' })
+      setWatchlistEmpty(false)
+
+      try {
+        const result = await fetchRecentFilingsForMode(
+          mode,
+          controller.signal,
+        )
+
+        if (mountedRef.current) {
+          setWatchlistEmpty(result.watchlistEmpty)
+          setFilingsState({ status: 'success', filings: result.filings })
+        }
+      } catch (error) {
+        if (
+          !mountedRef.current ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          return
+        }
+        setFilingsState(toFilingsErrorState(error))
+      } finally {
+        if (filingsControllerRef.current === controller) {
+          filingsControllerRef.current = null
+        }
       }
-    } catch (error) {
-      if (
-        !mountedRef.current ||
-        (error instanceof DOMException && error.name === 'AbortError')
-      ) {
-        return
-      }
-      setFilingsState(toFilingsErrorState(error))
-    } finally {
-      if (filingsControllerRef.current === controller) {
-        filingsControllerRef.current = null
-      }
-    }
-  }, [])
+    },
+    [],
+  )
 
   useEffect(() => {
     mountedRef.current = true
@@ -107,11 +226,13 @@ export function HomePage() {
 
     async function loadInitialFilings() {
       try {
-        const response = await fetchSecRecentFilings({
-          signal: controller.signal,
-        })
+        const result = await fetchRecentFilingsForMode(
+          'featured',
+          controller.signal,
+        )
         if (mountedRef.current) {
-          setFilingsState({ status: 'success', filings: response.filings })
+          setWatchlistEmpty(result.watchlistEmpty)
+          setFilingsState({ status: 'success', filings: result.filings })
         }
       } catch (error) {
         if (
@@ -363,8 +484,16 @@ export function HomePage() {
 
             <RecentFilingsTable
               filings={corporateFilings}
-              onRetry={() => void loadRecentFilings()}
+              feedMode={filingsMode}
+              onFeedModeChange={(mode) => {
+                setFilingsMode(mode)
+                void loadRecentFilings(mode)
+              }}
+              onRetry={() => void loadRecentFilings(filingsMode)}
               state={filingsState}
+              watchlistEmpty={
+                filingsMode === 'watchlist' && watchlistEmpty
+              }
             />
           </div>
 
@@ -374,8 +503,13 @@ export function HomePage() {
           >
             <WatchlistSection />
             <InsiderFilingsPanel
+              emptyMessage={
+                filingsMode === 'watchlist' && watchlistEmpty
+                  ? 'Save companies to your watchlist to follow their insider filings here.'
+                  : undefined
+              }
               filings={insiderFilings}
-              onRetry={() => void loadRecentFilings()}
+              onRetry={() => void loadRecentFilings(filingsMode)}
               state={filingsState}
             />
           </aside>
