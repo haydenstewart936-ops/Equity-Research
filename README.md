@@ -1,27 +1,23 @@
-﻿# Equity Research
+# Equity Research
 
-Equity research web application built with React, TypeScript, Vite, Tailwind CSS, React Router, Recharts, and Vitest. The app clearly separates **fictional sample companies** (labeled `Sample data`) from **real SEC EDGAR filing data** (labeled `SEC EDGAR filing data`).
+Equity research web application built with React, TypeScript, Vite, Tailwind CSS, React Router, Recharts, and Vitest. The app strictly separates **real SEC EDGAR filing data** (emerald `SEC EDGAR filing data` badge) from **fictional sample companies** (amber `Sample data` badge).
 
 ## Features
 
-### Real SEC EDGAR data (`/sec/AAPL`)
+### Real SEC EDGAR filing data
 
-- Five fiscal years of audited Apple Inc. (`AAPL`, CIK `0000320193`) financial statements served through serverless functions from the U.S. SEC EDGAR Company Facts API:
-  - **Income statement** (`/api/aapl/income-statement`): revenue, operating income, net income, YoY revenue growth, operating margin, net profit margin, and a grouped bar chart.
-  - **Balance sheet** (`/api/aapl/balance-sheet`): full assets, liabilities, and shareholders' equity breakdown, current ratio, total debt, net cash / (net debt), and a cash vs. debt chart.
-  - **Cash flow statement** (`/api/aapl/cash-flow`): operating, investing, and financing cash flows (including tax withholding payments for equity awards), free cash flow, and an operating cash flow / CapEx / FCF chart.
-- Lazy-loads each tab on first click and caches responses in state while switching tabs.
-- Unified **USD billions / USD millions** display toggle across all three statements and charts.
-- Clickable links to the source `10-K` / `10-K/A` filings on `sec.gov`, with period dates and filing dates.
-- Clean handling for loading, HTTP `429` rate limits (`Retry-After`), server/network errors, and retry actions.
-- Missing (`null`) values display `Unavailable` (never `$0`); ratios with zero or negative denominators display `Not meaningful`; negative amounts and cash outflows appear in parentheses.
+- **Live company search** on the home page (`GET /api/sec/search?q=...`): debounced search across U.S. public companies in the SEC EDGAR directory (2+ characters), linking directly to `/sec/:ticker`.
+- **Dynamic income statements** (`/sec/:ticker` via `GET /api/sec/:ticker/income-statement`): five fiscal years of audited Form `10-K` / `10-K/A` revenue, operating income, net income, margins/growth, Recharts grouped bar chart, exact period-end dates, and clickable `sec.gov` filing links. Handles `400`, `404`, `429` (`Retry-After`), and `502`/network errors cleanly.
+- **Full Apple Inc. workspace** (`/sec/AAPL`):
+  - **Income statement**, **Balance sheet**, and **Cash flow statement** tabs (lazy-loaded on first click and cached in state) with a unified **USD billions / USD millions** toggle, snapshots (current ratio, total debt, net cash / net debt, free cash flow), and three Recharts charts.
+  - **DCF valuation** tab pre-filled from Apple's latest audited 10-K (revenue, operating margin, D&A %, CapEx %, total debt, cash & marketable securities) with explicit **user-entered** placeholders for share price and diluted shares (not live market data), 5-year UFCF forecast, WACC, terminal value, EV-to-equity bridge, and a 5 × 5 sensitivity table.
+- **Public-company comparison** (`/compare?mode=sec&tickers=AAPL,MSFT,WMT`): compare 2–4 real SEC EDGAR companies side by side with URL-persisted tickers, quick-add chips (`AAPL`, `MSFT`, `WMT`, `NVDA`), exact fiscal period-end dates, and an Operating margin vs. Net profit margin chart.
+- Missing (`null`) values always display `Unavailable` (never `$0`); ratios with zero or negative denominators display `Not meaningful`; negative amounts and cash outflows appear in parentheses.
 
-### Fictional sample companies (`/companies/:ticker`)
+### Fictional sample companies
 
-- Unified home page search across both Apple (`Apple`, `Apple Inc.`, `AAPL`, `0000320193`) and the fictional sample companies.
-- Five fiscal years of linked sample income statements, balance sheets, and cash flow statements (labeled `Sample data`).
-- Financial ratios (growth, margins, EPS, free cash flow, debt-to-equity, ROE, ROIC).
-- Interactive 5-year discounted cash flow (DCF) valuation calculator with editable WACC/terminal growth assumptions and a 5 × 5 sensitivity table.
+- **Company profiles** (`/companies/:ticker`): three fictional companies with five fiscal years of linked income statements, balance sheets, cash flow statements, financial ratios, and an illustrative 5-year DCF calculator.
+- **Sample comparison** (`/compare?mode=sample`): side-by-side comparison across the three fictional companies with fiscal year selector and margin comparison chart.
 
 ## Local development
 
@@ -37,7 +33,7 @@ Run the Vite frontend dev server (sample companies work immediately):
 npm run dev
 ```
 
-To run the `/api/aapl/*` serverless functions locally, add your SEC-compliant contact string to an ignored `.env.local` file and run Vercel's dev server:
+To run the `/api/aapl/*` and `/api/sec/*` serverless functions locally, add your SEC-compliant contact string to an ignored `.env.local` file and run Vercel's dev server:
 
 ```sh
 SEC_USER_AGENT="Equity Research App your-email@example.com"
@@ -52,7 +48,7 @@ vercel dev
 ## Verification
 
 ```sh
-npm test       # Vitest unit and reconciliation tests
+npm test       # Vitest unit, API, and 5-year reconciliation tests
 npm run build  # TypeScript check (tsc -b) and Vite production build
 npm run lint   # oxlint
 ```

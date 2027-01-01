@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { SecBalanceSheetChart } from '../components/SecBalanceSheetChart'
 import { SecCashFlowChart } from '../components/SecCashFlowChart'
+import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import { SecStatementTable } from '../components/SecStatementTable'
 import {
@@ -22,6 +23,7 @@ import type {
 } from '../types/sec'
 
 type StatementTabId = 'income' | 'balance' | 'cashFlow'
+type PageTabId = StatementTabId | 'dcf'
 
 type LoadState<T> =
   | { status: 'idle' }
@@ -40,7 +42,7 @@ type LoadState<T> =
     }
 
 const TAB_CONFIG: ReadonlyArray<{
-  id: StatementTabId
+  id: PageTabId
   label: string
   endpoint: string
   loadingLabel: string
@@ -62,6 +64,12 @@ const TAB_CONFIG: ReadonlyArray<{
     label: 'Cash flow statement',
     endpoint: '/api/aapl/cash-flow',
     loadingLabel: 'cash flow statement',
+  },
+  {
+    id: 'dcf',
+    label: 'DCF valuation',
+    endpoint: '/api/aapl/income-statement, balance-sheet & cash-flow',
+    loadingLabel: 'financial statements for DCF valuation',
   },
 ]
 
@@ -191,7 +199,7 @@ function toFailureState(error: unknown): Exclude<
 }
 
 export function SecAaplPage() {
-  const [activeTab, setActiveTab] = useState<StatementTabId>('income')
+  const [activeTab, setActiveTab] = useState<PageTabId>('income')
   const [unit, setUnit] = useState<SecDisplayUnit>('billions')
   const [incomeState, setIncomeState] = useState<
     LoadState<SecAaplIncomeStatementResponse>
@@ -289,12 +297,16 @@ export function SecAaplPage() {
     }
   }, [])
 
-  function handleSelectTab(tab: StatementTabId) {
+  function handleSelectTab(tab: PageTabId) {
     setActiveTab(tab)
     if (tab === 'balance' && balanceState.status === 'idle') {
       void loadTab('balance')
     } else if (tab === 'cashFlow' && cashFlowState.status === 'idle') {
       void loadTab('cashFlow')
+    } else if (tab === 'dcf') {
+      if (incomeState.status === 'idle') void loadTab('income')
+      if (balanceState.status === 'idle') void loadTab('balance')
+      if (cashFlowState.status === 'idle') void loadTab('cashFlow')
     }
   }
 
@@ -315,7 +327,23 @@ export function SecAaplPage() {
       ? incomeState
       : activeTab === 'balance'
         ? balanceState
-        : cashFlowState
+        : activeTab === 'cashFlow'
+          ? cashFlowState
+          : null
+
+  const dcfFailedTab: StatementTabId | null =
+    incomeState.status === 'rate-limit' || incomeState.status === 'error'
+      ? 'income'
+      : balanceState.status === 'rate-limit' || balanceState.status === 'error'
+        ? 'balance'
+        : cashFlowState.status === 'rate-limit' || cashFlowState.status === 'error'
+          ? 'cashFlow'
+          : null
+
+  const dcfReady =
+    incomeState.status === 'success' &&
+    balanceState.status === 'success' &&
+    cashFlowState.status === 'success'
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-8 text-slate-900 sm:py-12">
@@ -385,28 +413,69 @@ export function SecAaplPage() {
             role="tabpanel"
             tabIndex={0}
           >
-            {(activeState.status === 'idle' ||
-              activeState.status === 'loading') && (
-              <LoadingSkeleton label={activeConfig.loadingLabel} />
+            {activeTab !== 'dcf' && activeState && (
+              <>
+                {(activeState.status === 'idle' ||
+                  activeState.status === 'loading') && (
+                  <LoadingSkeleton label={activeConfig.loadingLabel} />
+                )}
+
+                {activeState.status === 'rate-limit' && (
+                  <RateLimitNotice
+                    message={activeState.message}
+                    onRetry={() => void loadTab(activeTab)}
+                    retryAfterSeconds={activeState.retryAfterSeconds}
+                  />
+                )}
+
+                {activeState.status === 'error' && (
+                  <ErrorNotice
+                    endpoint={activeConfig.endpoint}
+                    httpStatus={activeState.httpStatus}
+                    kind={activeState.kind}
+                    message={activeState.message}
+                    onRetry={() => void loadTab(activeTab)}
+                  />
+                )}
+              </>
             )}
 
-            {activeState.status === 'rate-limit' && (
-              <RateLimitNotice
-                message={activeState.message}
-                onRetry={() => void loadTab(activeTab)}
-                retryAfterSeconds={activeState.retryAfterSeconds}
-              />
-            )}
+            {activeTab === 'dcf' && !dcfReady && (() => {
+              if (!dcfFailedTab) {
+                return <LoadingSkeleton label={activeConfig.loadingLabel} />
+              }
+              const failedState =
+                dcfFailedTab === 'income'
+                  ? incomeState
+                  : dcfFailedTab === 'balance'
+                    ? balanceState
+                    : cashFlowState
+              const failedEndpoint =
+                TAB_CONFIG.find((t) => t.id === dcfFailedTab)?.endpoint ??
+                activeConfig.endpoint
 
-            {activeState.status === 'error' && (
-              <ErrorNotice
-                endpoint={activeConfig.endpoint}
-                httpStatus={activeState.httpStatus}
-                kind={activeState.kind}
-                message={activeState.message}
-                onRetry={() => void loadTab(activeTab)}
-              />
-            )}
+              if (failedState.status === 'rate-limit') {
+                return (
+                  <RateLimitNotice
+                    message={failedState.message}
+                    onRetry={() => void loadTab(dcfFailedTab)}
+                    retryAfterSeconds={failedState.retryAfterSeconds}
+                  />
+                )
+              }
+              if (failedState.status === 'error') {
+                return (
+                  <ErrorNotice
+                    endpoint={failedEndpoint}
+                    httpStatus={failedState.httpStatus}
+                    kind={failedState.kind}
+                    message={failedState.message}
+                    onRetry={() => void loadTab(dcfFailedTab)}
+                  />
+                )
+              }
+              return <LoadingSkeleton label={activeConfig.loadingLabel} />
+            })()}
 
             {activeTab === 'income' && incomeState.status === 'success' && (
               <SecIncomeStatementTable
@@ -436,6 +505,14 @@ export function SecAaplPage() {
                 />
                 <SecCashFlowChart data={cashFlowState.data} unit={unit} />
               </div>
+            )}
+
+            {activeTab === 'dcf' && dcfReady && (
+              <SecDcfPanel
+                balanceSheet={balanceState.data}
+                cashFlow={cashFlowState.data}
+                incomeStatement={incomeState.data}
+              />
             )}
           </div>
         </section>

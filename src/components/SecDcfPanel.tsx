@@ -1,0 +1,542 @@
+import { useState } from 'react'
+import { formatSecPercent } from '../data/secIncomeStatement'
+import {
+  buildDefaultSecDcfFields,
+  calculateSecDcf,
+  parseSecDcfFields,
+  type SecDcfAssumptionFields,
+  type SecDcfFieldKey,
+} from '../data/secDcf'
+import type {
+  SecAaplBalanceSheetResponse,
+  SecAaplCashFlowStatementResponse,
+  SecAaplIncomeStatementResponse,
+} from '../types/sec'
+
+interface SecDcfPanelProps {
+  incomeStatement: SecAaplIncomeStatementResponse
+  balanceSheet: SecAaplBalanceSheetResponse
+  cashFlow: SecAaplCashFlowStatementResponse
+}
+
+interface FieldDefinition {
+  key: SecDcfFieldKey
+  label: string
+  unit: string
+  step: string
+  group: 'market' | 'operating' | 'capital'
+}
+
+const FIELDS: ReadonlyArray<FieldDefinition> = [
+  {
+    key: 'currentSharePriceUsd',
+    label: 'Current share price',
+    unit: 'USD/share',
+    step: '0.01',
+    group: 'market',
+  },
+  {
+    key: 'dilutedSharesMillions',
+    label: 'Diluted shares outstanding',
+    unit: 'millions',
+    step: '1',
+    group: 'market',
+  },
+  {
+    key: 'baseRevenueUsdMillions',
+    label: 'Base revenue (10-K)',
+    unit: 'USD M',
+    step: '1',
+    group: 'operating',
+  },
+  {
+    key: 'revenueGrowth',
+    label: 'Annual revenue growth',
+    unit: '%',
+    step: '0.1',
+    group: 'operating',
+  },
+  {
+    key: 'operatingMargin',
+    label: 'Operating margin',
+    unit: '%',
+    step: '0.1',
+    group: 'operating',
+  },
+  {
+    key: 'taxRate',
+    label: 'Effective tax rate',
+    unit: '%',
+    step: '0.1',
+    group: 'operating',
+  },
+  {
+    key: 'daPercentOfRevenue',
+    label: 'D&A % of revenue',
+    unit: '%',
+    step: '0.1',
+    group: 'operating',
+  },
+  {
+    key: 'capexPercentOfRevenue',
+    label: 'CapEx % of revenue',
+    unit: '%',
+    step: '0.1',
+    group: 'operating',
+  },
+  {
+    key: 'workingCapitalPercentOfRevenue',
+    label: 'Working capital % of revenue',
+    unit: '%',
+    step: '0.1',
+    group: 'operating',
+  },
+  {
+    key: 'riskFreeRate',
+    label: 'Risk-free rate',
+    unit: '%',
+    step: '0.1',
+    group: 'capital',
+  },
+  { key: 'beta', label: 'Beta', unit: 'x', step: '0.01', group: 'capital' },
+  {
+    key: 'equityRiskPremium',
+    label: 'Equity risk premium',
+    unit: '%',
+    step: '0.1',
+    group: 'capital',
+  },
+  {
+    key: 'costOfDebt',
+    label: 'Pre-tax cost of debt',
+    unit: '%',
+    step: '0.1',
+    group: 'capital',
+  },
+  {
+    key: 'terminalGrowth',
+    label: 'Terminal growth rate (g)',
+    unit: '%',
+    step: '0.1',
+    group: 'capital',
+  },
+  {
+    key: 'totalDebtUsdMillions',
+    label: 'Total debt (10-K)',
+    unit: 'USD M',
+    step: '1',
+    group: 'capital',
+  },
+  {
+    key: 'cashAndSecuritiesUsdMillions',
+    label: 'Cash & marketable securities (10-K)',
+    unit: 'USD M',
+    step: '1',
+    group: 'capital',
+  },
+]
+
+const millionsFormatter = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 0,
+})
+
+const priceFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+function fmtMillions(value: number): string {
+  const rounded = millionsFormatter.format(Math.abs(value))
+  return value < 0 ? `($${rounded}M)` : `$${rounded}M`
+}
+
+function fmtPrice(value: number): string {
+  const rounded = priceFormatter.format(Math.abs(value))
+  return value < 0 ? `-$${rounded}` : `$${rounded}`
+}
+
+export function SecDcfPanel({
+  incomeStatement,
+  balanceSheet,
+  cashFlow,
+}: SecDcfPanelProps) {
+  const defaults = buildDefaultSecDcfFields(
+    incomeStatement,
+    balanceSheet,
+    cashFlow,
+  )
+  const [fields, setFields] = useState<SecDcfAssumptionFields>(defaults.fields)
+
+  const parsed = parseSecDcfFields(fields, defaults.meta.fiscalYear)
+  const calculation = parsed.valid ? calculateSecDcf(parsed.assumptions) : null
+  const output = calculation?.valid ? calculation.output : null
+
+  function updateField(key: SecDcfFieldKey, value: string) {
+    setFields((current) => ({ ...current, [key]: value }))
+  }
+
+  function renderField(definition: FieldDefinition) {
+    const error = parsed.valid ? undefined : parsed.fieldErrors[definition.key]
+    return (
+      <div key={definition.key}>
+        <label
+          className="mb-1 block text-xs font-medium text-slate-800 sm:text-sm"
+          htmlFor={`sec-dcf-${definition.key}`}
+        >
+          {definition.label}
+        </label>
+        <div
+          className={`flex items-center rounded-md border bg-white focus-within:ring-2 ${
+            error
+              ? 'border-rose-400 focus-within:ring-rose-200'
+              : 'border-slate-300 focus-within:border-emerald-700 focus-within:ring-emerald-200'
+          }`}
+        >
+          <input
+            aria-describedby={error ? `sec-dcf-err-${definition.key}` : undefined}
+            aria-invalid={Boolean(error)}
+            className="min-w-0 flex-1 rounded-l-md px-3 py-2 text-right text-sm tabular-nums outline-none"
+            id={`sec-dcf-${definition.key}`}
+            inputMode="decimal"
+            onChange={(event) => updateField(definition.key, event.target.value)}
+            step={definition.step}
+            type="number"
+            value={fields[definition.key]}
+          />
+          <span className="shrink-0 px-2.5 text-xs text-slate-500">
+            {definition.unit}
+          </span>
+        </div>
+        {error && (
+          <p
+            className="mt-1 text-xs text-rose-700"
+            id={`sec-dcf-err-${definition.key}`}
+          >
+            {error}
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold text-slate-900">
+            Apple DCF valuation (illustrative 5-year model)
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Historical baseline pre-filled from Apple’s audited{' '}
+            <strong>FY{defaults.meta.fiscalYear}</strong> Form 10-K (ended{' '}
+            {defaults.meta.periodEndLabel}). Every input is editable.
+          </p>
+        </div>
+        <button
+          className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          onClick={() => setFields(defaults.fields)}
+          type="button"
+        >
+          Reset to 10-K defaults
+        </button>
+      </div>
+
+      {defaults.meta.missingItems.length > 0 && (
+        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          Some FY{defaults.meta.fiscalYear} baseline items were unavailable in
+          SEC EDGAR ({defaults.meta.missingItems.join(', ')}). Enter those values
+          manually below.
+        </p>
+      )}
+
+      <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-amber-950">
+            Market price &amp; share count inputs
+          </h3>
+          <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
+            User input — not live market data
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-amber-900">
+          These starter values are editable placeholders, not live market quotes.
+          Update them with current market data before relying on any implied valuation.
+        </p>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          {FIELDS.filter((field) => field.group === 'market').map(renderField)}
+        </div>
+      </div>
+
+      <div className="space-y-6">
+        <section>
+          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-600">
+            Operating forecast assumptions
+          </h3>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {FIELDS.filter((field) => field.group === 'operating').map(renderField)}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-600">
+            Cost of capital &amp; balance sheet bridge
+          </h3>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {FIELDS.filter((field) => field.group === 'capital').map(renderField)}
+          </div>
+        </section>
+      </div>
+
+      {calculation && !calculation.valid && (
+        <div
+          className="rounded-lg border border-rose-300 bg-rose-50 p-4 text-sm text-rose-950"
+          role="alert"
+        >
+          {calculation.errors.map((err) => (
+            <p key={err}>{err}</p>
+          ))}
+        </div>
+      )}
+
+      {output && (
+        <div className="space-y-8 border-t border-slate-200 pt-6">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs text-slate-500">WACC</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums">
+                {(output.wacc * 100).toFixed(2)}%
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Ke {(output.costOfEquity * 100).toFixed(2)}% · Kd(after-tax){' '}
+                {(output.afterTaxCostOfDebt * 100).toFixed(2)}%
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs text-slate-500">Enterprise value</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums">
+                {fmtMillions(output.enterpriseValueUsdMillions)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                TV share:{' '}
+                {typeof output.terminalValueShareOfEv === 'number'
+                  ? formatSecPercent(output.terminalValueShareOfEv)
+                  : output.terminalValueShareOfEv}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs text-slate-500">Equity value</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums">
+                {fmtMillions(output.equityValueUsdMillions)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                EV − {fmtMillions(output.totalDebtUsdMillions)} debt +{' '}
+                {fmtMillions(output.cashAndSecuritiesUsdMillions)} cash &amp; sec.
+              </p>
+            </div>
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 sm:col-span-2 lg:col-span-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium text-emerald-900">
+                    Implied value per diluted share
+                  </p>
+                  <p className="mt-1 text-3xl font-semibold tabular-nums text-emerald-950">
+                    {fmtPrice(output.impliedSharePriceUsd)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-slate-600">
+                    vs. user-entered price {fmtPrice(output.currentSharePriceUsd)}
+                  </p>
+                  <p
+                    className={`mt-1 text-lg font-semibold tabular-nums ${
+                      output.upsideDownsidePercent >= 0
+                        ? 'text-emerald-800'
+                        : 'text-rose-700'
+                    }`}
+                  >
+                    {output.upsideDownsidePercent >= 0 ? '+' : ''}
+                    {formatSecPercent(output.upsideDownsidePercent)} implied
+                    upside / (downside)
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <section>
+            <h3 className="text-lg font-semibold text-slate-900">
+              5-year unlevered free cash flow forecast (USD millions)
+            </h3>
+            <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                <thead className="bg-slate-50">
+                  <tr className="border-b border-slate-200">
+                    <th className="px-4 py-2.5 font-semibold" scope="col">
+                      Line item
+                    </th>
+                    {output.forecastYears.map((yr) => (
+                      <th
+                        className="px-4 py-2.5 text-right font-semibold"
+                        key={yr.fiscalYear}
+                        scope="col"
+                      >
+                        {yr.fiscalYearLabel}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    {
+                      label: 'Revenue',
+                      get: (y: typeof output.forecastYears[number]) =>
+                        fmtMillions(y.revenueUsdMillions),
+                    },
+                    {
+                      label: 'Operating income (EBIT)',
+                      get: (y: typeof output.forecastYears[number]) =>
+                        fmtMillions(y.operatingIncomeUsdMillions),
+                    },
+                    {
+                      label: 'NOPAT',
+                      get: (y: typeof output.forecastYears[number]) =>
+                        fmtMillions(y.nopatUsdMillions),
+                    },
+                    {
+                      label: 'Plus: D&A',
+                      get: (y: typeof output.forecastYears[number]) =>
+                        fmtMillions(y.daUsdMillions),
+                    },
+                    {
+                      label: 'Working capital cash effect',
+                      get: (y: typeof output.forecastYears[number]) =>
+                        fmtMillions(y.workingCapitalCashEffectUsdMillions),
+                    },
+                    {
+                      label: 'Less: CapEx',
+                      get: (y: typeof output.forecastYears[number]) =>
+                        fmtMillions(-y.capexUsdMillions),
+                    },
+                    {
+                      label: 'Unlevered free cash flow (UFCF)',
+                      bold: true,
+                      get: (y: typeof output.forecastYears[number]) =>
+                        fmtMillions(y.unleveredFreeCashFlowUsdMillions),
+                    },
+                    {
+                      label: 'Discount factor',
+                      get: (y: typeof output.forecastYears[number]) =>
+                        y.discountFactor.toFixed(4),
+                    },
+                    {
+                      label: 'Present value of UFCF',
+                      bold: true,
+                      get: (y: typeof output.forecastYears[number]) =>
+                        fmtMillions(y.presentValueUsdMillions),
+                    },
+                  ].map((row) => (
+                    <tr
+                      className={`border-b border-slate-100 last:border-b-0 ${
+                        row.bold ? 'bg-slate-50/70 font-semibold' : 'text-slate-700'
+                      }`}
+                      key={row.label}
+                    >
+                      <th className="px-4 py-2 text-left font-medium" scope="row">
+                        {row.label}
+                      </th>
+                      {output.forecastYears.map((yr) => (
+                        <td
+                          className="px-4 py-2 text-right tabular-nums"
+                          key={`${row.label}-${yr.fiscalYear}`}
+                        >
+                          {row.get(yr)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Terminal value ({output.forecastYears[4].fiscalYearLabel}):{' '}
+              {fmtMillions(output.terminalValueUsdMillions)} · Present value:{' '}
+              {fmtMillions(output.presentValueOfTerminalValueUsdMillions)} (using
+              Gordon growth model).
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-lg font-semibold text-slate-900">
+              Sensitivity table: implied share price (WACC × terminal growth)
+            </h3>
+            <p className="mt-1 text-sm text-slate-600">
+              Rows step WACC and columns step terminal growth (g) by −1.0%, −0.5%,
+              base, +0.5%, and +1.0%. Cells with g ≥ WACC show{' '}
+              <span className="font-medium">Not meaningful</span>.
+            </p>
+            <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full min-w-[560px] border-collapse text-sm">
+                <thead className="bg-slate-50">
+                  <tr className="border-b border-slate-200">
+                    <th className="px-4 py-2.5 text-left font-semibold" scope="col">
+                      WACC \ g
+                    </th>
+                    {output.sensitivity.terminalGrowthRates.map((g, idx) => (
+                      <th
+                        className={`px-4 py-2.5 text-right font-semibold ${
+                          idx === 2 ? 'bg-emerald-50 text-emerald-900' : ''
+                        }`}
+                        key={g}
+                        scope="col"
+                      >
+                        {(g * 100).toFixed(2)}%
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {output.sensitivity.rows.map((row, rowIdx) => (
+                    <tr
+                      className="border-b border-slate-100 last:border-b-0"
+                      key={row.wacc}
+                    >
+                      <th
+                        className={`px-4 py-2.5 text-left font-semibold ${
+                          rowIdx === 2 ? 'bg-emerald-50 text-emerald-900' : 'bg-slate-50/50'
+                        }`}
+                        scope="row"
+                      >
+                        {(row.wacc * 100).toFixed(2)}%
+                      </th>
+                      {row.impliedSharePrices.map((val, colIdx) => {
+                        const isBase = rowIdx === 2 && colIdx === 2
+                        return (
+                          <td
+                            className={`px-4 py-2.5 text-right tabular-nums ${
+                              isBase
+                                ? 'bg-emerald-100/70 font-semibold text-emerald-950'
+                                : 'text-slate-800'
+                            }`}
+                            key={`${rowIdx}-${colIdx}`}
+                          >
+                            {typeof val === 'number' ? (
+                              fmtPrice(val)
+                            ) : (
+                              <span className="font-normal italic text-slate-500">
+                                {val}
+                              </span>
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
