@@ -1,12 +1,18 @@
 import { Fragment } from 'react'
+import { ExportCsvButton } from './ExportCsvButton'
 import type { SecDisplayUnit } from '../data/secIncomeStatement'
 import type { MappedSecStatement } from '../data/secStatements'
+import {
+  buildStatementCsvFilename,
+  mappedStatementToCsv,
+} from '../lib/csvExport'
 
 interface SecStatementTableProps {
   statement: MappedSecStatement
   unit: SecDisplayUnit
   onUnitChange: (unit: SecDisplayUnit) => void
   missingValueLabel?: string
+  exportFilenameBase?: string
 }
 
 export function SecStatementTable({
@@ -14,6 +20,7 @@ export function SecStatementTable({
   unit,
   onUnitChange,
   missingValueLabel = 'Unavailable',
+  exportFilenameBase,
 }: SecStatementTableProps) {
   if (statement.fiscalYears.length === 0) {
     return (
@@ -40,35 +47,45 @@ export function SecStatementTable({
               $0).
             </p>
           </div>
-          <div
-            aria-label="Currency display unit"
-            className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 text-sm"
-            role="group"
-          >
-            <button
-              aria-pressed={unit === 'billions'}
-              className={`rounded px-3 py-1.5 font-medium transition-colors ${
-                unit === 'billions'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              onClick={() => onUnitChange('billions')}
-              type="button"
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              aria-label="Currency display unit"
+              className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 text-sm"
+              role="group"
             >
-              USD billions
-            </button>
-            <button
-              aria-pressed={unit === 'millions'}
-              className={`rounded px-3 py-1.5 font-medium transition-colors ${
-                unit === 'millions'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              onClick={() => onUnitChange('millions')}
-              type="button"
-            >
-              USD millions
-            </button>
+              <button
+                aria-pressed={unit === 'billions'}
+                className={`rounded px-3 py-1.5 font-medium transition-colors ${
+                  unit === 'billions'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                onClick={() => onUnitChange('billions')}
+                type="button"
+              >
+                USD billions
+              </button>
+              <button
+                aria-pressed={unit === 'millions'}
+                className={`rounded px-3 py-1.5 font-medium transition-colors ${
+                  unit === 'millions'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                onClick={() => onUnitChange('millions')}
+                type="button"
+              >
+                USD millions
+              </button>
+            </div>
+            <ExportCsvButton
+              filename={buildStatementCsvFilename(
+                statement.title,
+                unit,
+                exportFilenameBase,
+              )}
+              getCsv={() => mappedStatementToCsv(statement, unit)}
+            />
           </div>
         </div>
 
