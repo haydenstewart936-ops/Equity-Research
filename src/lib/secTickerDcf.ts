@@ -22,7 +22,15 @@ export interface SecTickerDcfDefaults {
 }
 
 function fieldValue(value: number | null, divisor = 1): string {
-  return value === null ? '' : String(value / divisor)
+  if (value === null) return ''
+  const roundedValue = Number((value / divisor).toFixed(2))
+  return Object.is(roundedValue, -0) ? '0' : String(roundedValue)
+}
+
+function percentageFieldValue(value: number | null): string {
+  if (value === null) return ''
+  const roundedValue = Number((value * 100).toFixed(2))
+  return Object.is(roundedValue, -0) ? '0.00' : roundedValue.toFixed(2)
 }
 
 function ratio(numerator: number | null, denominator: number | null): number | null {
@@ -145,17 +153,10 @@ export function buildSecTickerDcfDefaults(
       dilutedShares === null ? '' : fieldValue(dilutedShares, 1_000_000),
     baseRevenueUsdMillions: fieldValue(revenue, 1_000_000),
     revenueGrowth: '',
-    operatingMargin:
-      operatingMargin === null ? '' : fieldValue(operatingMargin * 100),
-    taxRate: taxRate === null ? '' : fieldValue(taxRate * 100),
-    daPercentOfRevenue:
-      daPercentOfRevenue === null
-        ? ''
-        : fieldValue(daPercentOfRevenue * 100),
-    capexPercentOfRevenue:
-      capexPercentOfRevenue === null
-        ? ''
-        : fieldValue(capexPercentOfRevenue * 100),
+    operatingMargin: percentageFieldValue(operatingMargin),
+    taxRate: percentageFieldValue(taxRate),
+    daPercentOfRevenue: percentageFieldValue(daPercentOfRevenue),
+    capexPercentOfRevenue: percentageFieldValue(capexPercentOfRevenue),
     workingCapitalPercentOfRevenue: '',
     riskFreeRate: '',
     beta: '',

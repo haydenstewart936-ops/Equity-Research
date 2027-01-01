@@ -260,7 +260,7 @@ export function SecDcfPanel(props: SecDcfPanelProps) {
     const hasSourceDescription = defaults.isDynamic || sources.length > 0
     const sourceId = `sec-dcf-source-${definition.key}`
     return (
-      <div key={definition.key}>
+      <div className="min-w-0" key={definition.key}>
         <label
           className="mb-1 block text-xs font-medium text-slate-800 sm:text-sm"
           htmlFor={`sec-dcf-${definition.key}`}
@@ -306,7 +306,10 @@ export function SecDcfPanel(props: SecDcfPanelProps) {
           </p>
         )}
         {hasSourceDescription && (
-          <p className="mt-1 text-xs text-slate-600" id={sourceId}>
+          <p
+            className="mt-1 min-w-0 break-words text-xs text-slate-600"
+            id={sourceId}
+          >
             {sources.length > 0 ? (
               <span>
                 Source{sources.length > 1 ? 's' : ''}:{' '}
@@ -322,7 +325,7 @@ export function SecDcfPanel(props: SecDcfPanelProps) {
                   return (
                     <span key={`${source.tag}-${source.accessionNumber}`}>
                       {index > 0 ? '; ' : ''}
-                      <code>{source.tag}</code>, {period},{' '}
+                      <code className="break-words">{source.tag}</code>, {period},{' '}
                       {sourceUrl ? (
                         <a
                           className="font-medium text-emerald-800 underline"

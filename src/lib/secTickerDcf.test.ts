@@ -16,10 +16,10 @@ describe('dynamic SEC DCF input adapter', () => {
     expect(defaults.fields).toMatchObject({
       currentSharePriceUsd: '',
       baseRevenueUsdMillions: '300000',
-      operatingMargin: String((130_000_000_000 / 300_000_000_000) * 100),
-      taxRate: '12',
-      daPercentOfRevenue: String((23_000_000_000 / 300_000_000_000) * 100),
-      capexPercentOfRevenue: '10',
+      operatingMargin: '43.33',
+      taxRate: '12.00',
+      daPercentOfRevenue: '7.67',
+      capexPercentOfRevenue: '10.00',
       totalDebtUsdMillions: '67000',
       cashAndSecuritiesUsdMillions: '140000',
       dilutedSharesMillions: '7400',
@@ -50,6 +50,31 @@ describe('dynamic SEC DCF input adapter', () => {
       'WeightedAverageNumberOfDilutedSharesOutstanding',
     )
     expect(defaults.missingItems).toEqual([])
+  })
+
+  it('rounds baseline percentages and fractional USD-million/share values for display', () => {
+    const inputs = structuredClone(microsoftInputs)
+    inputs.revenue.value = 300_000_125_000
+    inputs.operatingIncome.value = 57_840_024_100
+    inputs.incomeTaxExpense.value = 31_350_000_000
+    inputs.depreciationAndAmortization.value = 16_440_006_850
+    inputs.capitalExpenditures.value = -25_500_010_625
+    inputs.shortTermDebt.value = 12_345_678_900
+    inputs.longTermDebt.value = 54_321_098_700
+    inputs.dilutedShares.value = 7_400_123_456
+
+    const defaults = buildSecTickerDcfDefaults(inputs)
+
+    expect(defaults.fields).toMatchObject({
+      baseRevenueUsdMillions: '300000.13',
+      operatingMargin: '19.28',
+      taxRate: '25.08',
+      daPercentOfRevenue: '5.48',
+      capexPercentOfRevenue: '8.50',
+      totalDebtUsdMillions: '66666.78',
+      dilutedSharesMillions: '7400.12',
+    })
+    expect(inputs.revenue.value).toBe(300_000_125_000)
   })
 
   it('keeps incomplete cash, debt, and diluted-share inputs blank rather than using zero or DEI shares', () => {

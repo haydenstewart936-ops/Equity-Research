@@ -75,6 +75,42 @@ describe('SEC multi-company parser', () => {
     ])
   })
 
+  it('deduplicates search results by CIK and prefers the common ticker', () => {
+    const directory = parseSecCompanyTickerDirectory({
+      '0': {
+        cik_str: 19617,
+        ticker: 'JPM-PD',
+        title: 'JPMORGAN CHASE & CO.',
+      },
+      '1': {
+        cik_str: 19617,
+        ticker: 'JPM-PC',
+        title: 'JPMORGAN CHASE & CO.',
+      },
+      '2': {
+        cik_str: 19617,
+        ticker: 'JPM',
+        title: 'JPMORGAN CHASE & CO.',
+      },
+      '3': {
+        cik_str: 18230,
+        ticker: 'JPMB',
+        title: 'JPMORGAN BANCORP',
+      },
+    })
+
+    const results = searchSecCompanies(directory, 'JPM')
+
+    expect(results).toEqual([
+      { ticker: 'JPM', cik: '0000019617', title: 'JPMORGAN CHASE & CO.' },
+      { ticker: 'JPMB', cik: '0000018230', title: 'JPMORGAN BANCORP' },
+    ])
+    expect(directory.lookup('JPM-PC')).toMatchObject({
+      cik: '0000019617',
+      ticker: 'JPM-PC',
+    })
+  })
+
   it('uses NetIncomeLoss and does not substitute the different ProfitLoss measure', () => {
     const walmart = parseSecMultiCompanyIncomeStatement(
       fixture.companyFacts.WMT,

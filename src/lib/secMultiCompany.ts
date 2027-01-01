@@ -192,32 +192,34 @@ export function searchSecCompanies(
   const normalizedQuery = normalizeSearchQuery(query)
   if (!normalizedQuery) return []
   const safeLimit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 10) : 10
+  const normalizedTickerQuery = normalizedQuery.replaceAll('.', '-')
+  const tickerMatchRank = (ticker: string) => {
+    const normalizedTicker = ticker.replaceAll('.', '-')
+    if (normalizedTicker === normalizedTickerQuery) return 0
+    if (normalizedTicker.startsWith(normalizedTickerQuery)) return 1
+    if (normalizedTicker.includes(normalizedTickerQuery)) return 2
+    return 3
+  }
 
+  const seenCiks = new Set<string>()
   return directory.companies
     .filter(
       (company) =>
-        company.ticker.replaceAll('.', '-').includes(
-          normalizedQuery.replaceAll('.', '-'),
-        ) ||
+        company.ticker.replaceAll('.', '-').includes(normalizedTickerQuery) ||
         company.title.toLocaleUpperCase('en-US').includes(normalizedQuery),
     )
     .sort((left, right) => {
-      const normalizedLeftTicker = left.ticker.replaceAll('.', '-')
-      const normalizedRightTicker = right.ticker.replaceAll('.', '-')
-      const normalizedTickerQuery = normalizedQuery.replaceAll('.', '-')
-      const leftExact = normalizedLeftTicker === normalizedTickerQuery ? 0 : 1
-      const rightExact = normalizedRightTicker === normalizedTickerQuery ? 0 : 1
-      const leftPrefix = normalizedLeftTicker.startsWith(normalizedTickerQuery)
-        ? 0
-        : 1
-      const rightPrefix = normalizedRightTicker.startsWith(normalizedTickerQuery)
-        ? 0
-        : 1
       return (
-        leftExact - rightExact ||
-        leftPrefix - rightPrefix ||
+        tickerMatchRank(left.ticker) - tickerMatchRank(right.ticker) ||
+        Number(/[.-]/.test(left.ticker)) - Number(/[.-]/.test(right.ticker)) ||
+        left.ticker.length - right.ticker.length ||
         left.ticker.localeCompare(right.ticker)
       )
+    })
+    .filter((company) => {
+      if (seenCiks.has(company.cik)) return false
+      seenCiks.add(company.cik)
+      return true
     })
     .slice(0, safeLimit)
     .map(({ ticker, cik, title }) => ({ ticker, cik, title }))
