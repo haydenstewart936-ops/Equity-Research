@@ -16,13 +16,14 @@
 - [x] Reconcile Apple balance sheet (including FY 2025–FY 2026 intangible assets) and all three cash flow sections (including equity-award tax withholding payments) to exact `$0` differences across five years.
 - [x] Build `/sec/AAPL` with lazy-loaded, cached Income Statement, Balance Sheet, and Cash Flow tabs, unified USD billions/millions toggle, ratios, balance sheet/cash flow snapshots, Recharts charts, and clickable `sec.gov` filing links.
 - [x] Add reusable SEC ticker validation, ticker-to-CIK lookup, live debounced company search (`/api/sec/search`), and dynamic multi-company income statement endpoint (`/api/sec/:ticker/income-statement`) and route (`/sec/:ticker`).
+- [x] Add dynamic SEC Balance Sheet and Cash Flow tabs on `/sec/:ticker`, aligned balance sheet years, USD-millions tables with N/A for missing facts, and source-linked debt component details.
 - [x] Deduplicate shared SEC chart and data helpers (`src/data/secShared.ts`, `src/components/SecChartParts.tsx`) and update `docs/formulas.md`.
 - [x] Add a **Real SEC EDGAR companies** comparison mode on `/compare?mode=sec&tickers=...` supporting 2–4 public companies, quick-add chips (`AAPL`, `MSFT`, `WMT`, `NVDA`), exact period-end dates, and a margin comparison chart.
 - [x] Add an interactive **DCF valuation** tab on `/sec/AAPL` pre-filled from Apple's audited latest 10-K, with user-entered market price, SEC-sourced weighted-average diluted shares and filing source, 5-year UFCF forecast, EV-to-equity bridge, and 5 × 5 sensitivity table.
 
 ## Later
 
-- [ ] Expand balance sheet, cash flow, and DCF tabs to additional public SEC EDGAR tickers beyond Apple.
+- [ ] Expand the DCF tab to additional public SEC EDGAR tickers beyond Apple.
 - [ ] Integrate live market quotes (with appropriate licensing/server proxying).
 - [ ] Save research and custom DCF assumptions with Supabase.
 - [ ] Add AI-assisted filing summaries and analysis.

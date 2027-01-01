@@ -6,12 +6,14 @@ interface SecStatementTableProps {
   statement: MappedSecStatement
   unit: SecDisplayUnit
   onUnitChange: (unit: SecDisplayUnit) => void
+  missingValueLabel?: string
 }
 
 export function SecStatementTable({
   statement,
   unit,
   onUnitChange,
+  missingValueLabel = 'Unavailable',
 }: SecStatementTableProps) {
   if (statement.fiscalYears.length === 0) {
     return (
@@ -34,7 +36,8 @@ export function SecStatementTable({
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               {statement.subtitle} Missing values are shown as{' '}
-              <span className="font-medium">Unavailable</span> (never $0).
+              <span className="font-medium">{missingValueLabel}</span> (never
+              $0).
             </p>
           </div>
           <div
@@ -87,7 +90,7 @@ export function SecStatementTable({
                   >
                     <span className="block">{fy.fiscalYearLabel}</span>
                     <span className="mt-0.5 block text-xs font-normal text-slate-500">
-                      Ended {fy.periodEndLabel}
+                      {statement.periodEndPrefix ?? 'Ended'} {fy.periodEndLabel}
                     </span>
                   </th>
                 ))}
@@ -135,7 +138,7 @@ export function SecStatementTable({
                           >
                             {cell.value === null ? (
                               <span className="font-normal italic text-slate-500">
-                                {cell.formattedValue}
+                                {missingValueLabel}
                               </span>
                             ) : (
                               <>
@@ -214,7 +217,7 @@ export function SecStatementTable({
                       >
                         {cell.value === null ? (
                           <span className="font-normal italic text-slate-500">
-                            {cell.formattedValue}
+                            {missingValueLabel}
                           </span>
                         ) : (
                           cell.formattedValue

@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { SecStatementTable } from '../components/SecStatementTable'
+import { secMultiCompanyStatementsSample } from '../lib/fixtures/sec-multi-company-statements-sample'
+import {
+  parseSecMultiCompanyBalanceSheet,
+  parseSecMultiCompanyCashFlow,
+} from '../lib/secMultiCompanyStatements'
+import {
+  mapSecMultiCompanyBalanceSheet,
+  mapSecMultiCompanyCashFlow,
+} from './secMultiCompanyStatements'
+
+describe('multi-company statement tables', () => {
+  it('shows fiscal period ends, debt components, raw tags, and filing links', () => {
+    const response = parseSecMultiCompanyBalanceSheet(
+      secMultiCompanyStatementsSample.companyFacts.WMT,
+      'WMT',
+      '0000104169',
+    )
+    const mapped = mapSecMultiCompanyBalanceSheet(response)
+    const latestYear = mapped.fiscalYears.find(
+      (year) => year.fiscalYear === 2026,
+    )
+    const debtDetails = mapped.sections.find(
+      (section) => section.id === 'debt-components',
+    )
+    const shortTermBorrowings = debtDetails?.rows.find((row) =>
+      row.label.includes('Short-term borrowings (ShortTermBorrowings)'),
+    )
+    const markup = renderToStaticMarkup(
+      createElement(SecStatementTable, {
+        missingValueLabel: 'N/A',
+        onUnitChange: () => {},
+        statement: mapped,
+        unit: 'millions',
+      }),
+    )
+
+    expect(mapped.periodEndPrefix).toBe('As of')
+    expect(latestYear).toMatchObject({
+      fiscalYearLabel: 'FY2026',
+      periodEnd: '2026-01-31',
+      periodEndLabel: 'Jan 31, 2026',
+    })
+    expect(debtDetails?.title).toContain('do not add again')
+    expect(shortTermBorrowings?.cells.some(
+      (cell) =>
+        cell.value === 9_000_000_000 &&
+        cell.safeFilingUrl?.startsWith('https://www.sec.gov/'),
+    )).toBe(true)
+    expect(markup).toContain('As of Jan 31, 2026')
+    expect(markup).toContain('(USD millions)')
+    expect(markup).toContain('Short-term borrowings (ShortTermBorrowings)')
+  })
+
+  it('renders missing values as N/A while preserving reported zero', () => {
+    const response = parseSecMultiCompanyCashFlow(
+      secMultiCompanyStatementsSample.companyFacts.WMT,
+      'WMT',
+      '0000104169',
+    )
+    const year2025 = response.years.find((year) => year.fiscalYear === 2025)
+    if (!year2025) throw new Error('WMT FY2025 cash flow missing.')
+    year2025.shareBasedCompensation = {
+      value: null,
+      unit: null,
+      source: null,
+    }
+
+    const mapped = mapSecMultiCompanyCashFlow(response)
+    const markup = renderToStaticMarkup(
+      createElement(SecStatementTable, {
+        missingValueLabel: 'N/A',
+        onUnitChange: () => {},
+        statement: mapped,
+        unit: 'millions',
+      }),
+    )
+
+    expect(mapped.periodEndPrefix).toBe('Ended')
+    expect(markup).toContain('Ended Jan 31, 2026')
+    expect(markup).toContain('(USD millions)')
+    expect(markup).toContain('N/A')
+    expect(markup).toContain('$0M')
+    expect(markup).not.toContain('Unavailable')
+  })
+})

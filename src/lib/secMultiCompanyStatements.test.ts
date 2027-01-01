@@ -197,7 +197,7 @@ describe('multi-company SEC statement parsers', () => {
     expect(fiscal2025?.shortTermDebt.value).toBe(20_329_000_000)
   })
 
-  it('uses instant annual facts for balance sheet periods without a period start', () => {
+  it('matches instant balance facts to annual income period ends, excluding other 10-K dates', () => {
     const changed = structuredClone(snapshots.MSFT)
     const assets = changed.facts['us-gaap']?.Assets?.units?.USD
     const assets2026 = assets?.find((fact) => fact.end === '2026-06-30')
@@ -209,6 +209,11 @@ describe('multi-company SEC statement parsers', () => {
       val: 999_000_000_000,
       filed: '2026-08-01',
     })
+    assets.push({
+      ...assets2026,
+      end: '2026-03-31',
+      val: 999_000_000_000,
+    })
 
     const balance = parseSecMultiCompanyBalanceSheet(
       changed,
@@ -218,6 +223,10 @@ describe('multi-company SEC statement parsers', () => {
     const latest = balance.years.at(-1)
 
     expect(balance.years).toHaveLength(2)
+    expect(balance.years.map((year) => year.periodEnd)).toEqual([
+      '2025-06-30',
+      '2026-06-30',
+    ])
     expect(latest).toMatchObject({
       fiscalYear: 2026,
       periodEnd: '2026-06-30',
@@ -370,6 +379,20 @@ describe('multi-company SEC statement parsers', () => {
         end: `${year}-01-31`,
         val: year * 1_000_000,
         accn: `0000104169-${year}-000001`,
+        form: '10-K',
+        filed: `${year}-03-14`,
+      })
+    }
+    const revenues =
+      changed.facts['us-gaap']
+        ?.RevenueFromContractWithCustomerExcludingAssessedTax?.units?.USD
+    if (!revenues) throw new Error('WMT revenue fixture missing.')
+    for (let year = 2022; year <= 2024; year += 1) {
+      revenues.push({
+        start: `${year - 1}-02-01`,
+        end: `${year}-01-31`,
+        val: year * 1_000_000_000,
+        accn: `0000104169-${String(year).slice(-2)}-000001`,
         form: '10-K',
         filed: `${year}-03-14`,
       })

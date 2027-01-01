@@ -2,13 +2,22 @@ import { describe, expect, it, vi } from 'vitest'
 import { SecFetchError } from './secIncomeStatement'
 import {
   adaptMultiCompanyIncomeStatement,
+  fetchSecCompanyBalanceSheet,
+  fetchSecCompanyCashFlow,
   fetchSecCompanyIncomeStatement,
+  isValidMultiCompanyBalanceSheetResponse,
+  isValidMultiCompanyCashFlowResponse,
   isValidMultiCompanyIncomeStatementResponse,
   isValidTickerSearchResponse,
   normalizeSecRouteTicker,
   searchSecCompanies,
   shouldRunSecSearch,
 } from './secMultiCompany'
+import { secMultiCompanyStatementsSample } from '../lib/fixtures/sec-multi-company-statements-sample'
+import {
+  parseSecMultiCompanyBalanceSheet,
+  parseSecMultiCompanyCashFlow,
+} from '../lib/secMultiCompanyStatements'
 import type { SecMultiCompanyIncomeStatementResponse } from '../types/secMultiCompany'
 
 function makeMultiCompanyResponse(
@@ -159,6 +168,82 @@ describe('adaptMultiCompanyIncomeStatement', () => {
       unit: null,
       source: null,
     })
+  })
+})
+
+describe('multi-company balance sheet and cash flow fetchers', () => {
+  const msftSnapshot = secMultiCompanyStatementsSample.companyFacts.MSFT
+  const balance = parseSecMultiCompanyBalanceSheet(
+    msftSnapshot,
+    'MSFT',
+    '0000789019',
+  )
+  const cashFlow = parseSecMultiCompanyCashFlow(
+    msftSnapshot,
+    'MSFT',
+    '0000789019',
+  )
+
+  it('validates instant balance facts without period starts and validates debt components', () => {
+    expect(isValidMultiCompanyBalanceSheetResponse(balance)).toBe(true)
+    const validCashSource =
+      balance.years[0]?.cashAndCashEquivalents.source
+    if (!validCashSource) throw new Error('MSFT cash source missing.')
+    expect(validCashSource).not.toHaveProperty('periodStart')
+
+    const invalid = structuredClone(balance)
+    const cashSource = invalid.years[0]?.cashAndCashEquivalents.source
+    if (!cashSource) throw new Error('MSFT cash source missing.')
+    Object.assign(cashSource, { periodStart: '2025-06-30' })
+    expect(isValidMultiCompanyBalanceSheetResponse(invalid)).toBe(false)
+
+    const invalidComponent = structuredClone(balance)
+    const debtComponent = invalidComponent.years[0]?.longTermDebt.components[0]
+    if (!debtComponent) throw new Error('MSFT debt component missing.')
+    Object.assign(debtComponent, { source: null })
+    expect(isValidMultiCompanyBalanceSheetResponse(invalidComponent)).toBe(false)
+  })
+
+  it('validates duration cash flow sources and fetches both statement endpoints', async () => {
+    expect(isValidMultiCompanyCashFlowResponse(cashFlow)).toBe(true)
+    expect(cashFlow.years[0]?.operatingCashFlow.source).toMatchObject({
+      periodStart: '2024-07-01',
+      periodEnd: '2025-06-30',
+    })
+
+    const balanceFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json(balance))
+    await expect(
+      fetchSecCompanyBalanceSheet('msft', { fetchImpl: balanceFetch }),
+    ).resolves.toEqual(balance)
+    expect(balanceFetch).toHaveBeenCalledWith(
+      '/api/sec/MSFT/balance-sheet',
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    )
+
+    const cashFlowFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json(cashFlow))
+    await expect(
+      fetchSecCompanyCashFlow('msft', { fetchImpl: cashFlowFetch }),
+    ).resolves.toEqual(cashFlow)
+    expect(cashFlowFetch).toHaveBeenCalledWith(
+      '/api/sec/MSFT/cash-flow',
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    )
+
+    const invalidFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        Response.json({
+          ...balance,
+          years: [{ ...balance.years[0], inventory: null }],
+        }),
+      )
+    await expect(
+      fetchSecCompanyBalanceSheet('MSFT', { fetchImpl: invalidFetch }),
+    ).rejects.toMatchObject({ kind: 'invalid-response', status: 200 })
   })
 })
 
