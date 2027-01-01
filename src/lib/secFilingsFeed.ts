@@ -1,5 +1,5 @@
-import { normalizeTicker } from './secTickerLookup'
-import type { SecFilingFeedItem } from '../types/secFilings'
+import { normalizeTicker } from './secTickerLookup.js'
+import type { SecFilingFeedItem } from '../types/secFilings.js'
 
 export const SEC_SUBMISSIONS_BASE_URL = 'https://data.sec.gov/submissions/CIK'
 export const SEC_RESEARCH_FILINGS_FORMS = [
