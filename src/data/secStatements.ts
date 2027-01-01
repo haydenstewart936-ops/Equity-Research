@@ -81,6 +81,7 @@ export interface SecStatementSnapshot {
 export interface MappedSecStatement {
   title: string
   subtitle: string
+  periodEndPrefix?: 'As of' | 'Ended'
   fiscalYears: Array<{
     fiscalYear: number
     fiscalYearLabel: string

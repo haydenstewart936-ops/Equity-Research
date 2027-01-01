@@ -732,9 +732,14 @@ export function parseSecMultiCompanyBalanceSheet(
   cik: string,
 ): SecMultiCompanyBalanceSheetResponse {
   const identity = companyIdentity(snapshot, ticker, cik)
+  const income = parseSecMultiCompanyIncomeStatement(
+    snapshot,
+    identity.ticker,
+    identity.cik,
+  )
   const candidates = balanceCandidates(snapshot)
-  const years = recentPeriodEnds(Object.values(candidates)).map((periodEnd) =>
-    buildBalanceSheetYear(candidates, periodEnd, identity.cik),
+  const years = income.years.map((year) =>
+    buildBalanceSheetYear(candidates, year.periodEnd, identity.cik),
   )
   return { ...identity, years }
 }

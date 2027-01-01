@@ -1,24 +1,32 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
+import { SecStatementTable } from '../components/SecStatementTable'
 import {
   SecFetchError,
   type SecDisplayUnit,
 } from '../data/secIncomeStatement'
 import {
   adaptMultiCompanyIncomeStatement,
+  fetchSecCompanyBalanceSheet,
+  fetchSecCompanyCashFlow,
   fetchSecCompanyIncomeStatement,
   normalizeSecRouteTicker,
 } from '../data/secMultiCompany'
-import type { SecMultiCompanyIncomeStatementResponse } from '../types/secMultiCompany'
+import {
+  mapSecMultiCompanyBalanceSheet,
+  mapSecMultiCompanyCashFlow,
+} from '../data/secMultiCompanyStatements'
+import type {
+  SecMultiCompanyBalanceSheetResponse,
+  SecMultiCompanyCashFlowResponse,
+  SecMultiCompanyIncomeStatementResponse,
+} from '../types/secMultiCompany'
 import { SecAaplPage } from './SecAaplPage'
 
-type TickerLoadResult =
-  | {
-      ticker: string
-      status: 'success'
-      data: SecMultiCompanyIncomeStatementResponse
-    }
+type StatementTabId = 'income' | 'balance' | 'cashFlow'
+
+type TickerLoadFailure =
   | {
       ticker: string
       status: 'rate-limit'
@@ -33,11 +41,42 @@ type TickerLoadResult =
       httpStatus: number | null
     }
 
-function LoadingSkeleton({ ticker }: { ticker: string }) {
+type TickerLoadResult<T> =
+  | { ticker: string; status: 'loading' }
+  | { ticker: string; status: 'success'; data: T }
+  | TickerLoadFailure
+
+const TAB_CONFIG: ReadonlyArray<{
+  id: StatementTabId
+  label: string
+  endpoint: string
+  loadingLabel: string
+}> = [
+  {
+    id: 'income',
+    label: 'Income statement',
+    endpoint: '/api/sec/:ticker/income-statement',
+    loadingLabel: 'income statement',
+  },
+  {
+    id: 'balance',
+    label: 'Balance sheet',
+    endpoint: '/api/sec/:ticker/balance-sheet',
+    loadingLabel: 'balance sheet',
+  },
+  {
+    id: 'cashFlow',
+    label: 'Cash flow statement',
+    endpoint: '/api/sec/:ticker/cash-flow',
+    loadingLabel: 'cash flow statement',
+  },
+]
+
+function LoadingSkeleton({ ticker, label }: { ticker: string; label: string }) {
   return (
     <div aria-live="polite" className="space-y-4" role="status">
       <p className="text-sm font-medium text-slate-700">
-        Loading SEC EDGAR income statement data for {ticker}…
+        Loading SEC EDGAR {label} data for {ticker}…
       </p>
       <div className="animate-pulse space-y-3 rounded-lg border border-slate-200 p-4">
         <div className="h-5 w-1/3 rounded bg-slate-200" />
@@ -83,21 +122,127 @@ function InvalidTickerView({ rawTicker }: { rawTicker: string | undefined }) {
   )
 }
 
+function toTickerLoadFailure(
+  ticker: string,
+  error: unknown,
+): TickerLoadFailure {
+  if (error instanceof SecFetchError && error.kind === 'rate-limit') {
+    return {
+      ticker,
+      status: 'rate-limit',
+      message: error.message,
+      retryAfterSeconds: error.retryAfterSeconds,
+    }
+  }
+
+  if (error instanceof SecFetchError) {
+    return {
+      ticker,
+      status: 'error',
+      message: error.message,
+      kind:
+        error.kind === 'network' || error.kind === 'invalid-response'
+          ? error.kind
+          : 'http',
+      httpStatus: error.status,
+    }
+  }
+
+  return {
+    ticker,
+    status: 'error',
+    message: 'An unexpected error occurred while loading SEC filing data.',
+    kind: 'http',
+    httpStatus: null,
+  }
+}
+
 function DynamicSecCompanyView({ ticker }: { ticker: string }) {
-  const [unit, setUnit] = useState<SecDisplayUnit>('billions')
-  const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<TickerLoadResult | null>(null)
+  const [activeTab, setActiveTab] = useState<StatementTabId>('income')
+  const [unit, setUnit] = useState<SecDisplayUnit>('millions')
+  const [incomeResult, setIncomeResult] =
+    useState<TickerLoadResult<SecMultiCompanyIncomeStatementResponse> | null>(
+      { ticker, status: 'loading' },
+    )
+  const [balanceResult, setBalanceResult] =
+    useState<TickerLoadResult<SecMultiCompanyBalanceSheetResponse> | null>(null)
+  const [cashFlowResult, setCashFlowResult] =
+    useState<TickerLoadResult<SecMultiCompanyCashFlowResponse> | null>(null)
+  const mountedRef = useRef(true)
+  const controllersRef = useRef<
+    Partial<Record<StatementTabId, AbortController>>
+  >({})
+
+  const loadTab = useCallback(
+    async (tab: StatementTabId) => {
+      if (controllersRef.current[tab]) return
+
+      const controller = new AbortController()
+      controllersRef.current[tab] = controller
+      const loadingResult: TickerLoadResult<never> = {
+        ticker,
+        status: 'loading',
+      }
+      if (tab === 'income') setIncomeResult(loadingResult)
+      else if (tab === 'balance') setBalanceResult(loadingResult)
+      else setCashFlowResult(loadingResult)
+
+      try {
+        if (tab === 'income') {
+          const data = await fetchSecCompanyIncomeStatement(ticker, {
+            signal: controller.signal,
+          })
+          if (mountedRef.current) {
+            setIncomeResult({ ticker, status: 'success', data })
+          }
+        } else if (tab === 'balance') {
+          const data = await fetchSecCompanyBalanceSheet(ticker, {
+            signal: controller.signal,
+          })
+          if (mountedRef.current) {
+            setBalanceResult({ ticker, status: 'success', data })
+          }
+        } else {
+          const data = await fetchSecCompanyCashFlow(ticker, {
+            signal: controller.signal,
+          })
+          if (mountedRef.current) {
+            setCashFlowResult({ ticker, status: 'success', data })
+          }
+        }
+      } catch (error) {
+        if (
+          !mountedRef.current ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          return
+        }
+
+        const failure = toTickerLoadFailure(ticker, error)
+        if (tab === 'income') setIncomeResult(failure)
+        else if (tab === 'balance') setBalanceResult(failure)
+        else setCashFlowResult(failure)
+      } finally {
+        if (controllersRef.current[tab] === controller) {
+          delete controllersRef.current[tab]
+        }
+      }
+    },
+    [ticker],
+  )
 
   useEffect(() => {
-    const controller = new AbortController()
     let active = true
+    mountedRef.current = true
+    const controller = new AbortController()
+    controllersRef.current.income = controller
 
-    async function load() {
+    async function loadInitialIncome() {
       try {
         const data = await fetchSecCompanyIncomeStatement(ticker, {
           signal: controller.signal,
         })
-        if (active) setResult({ ticker, status: 'success', data })
+        if (active) setIncomeResult({ ticker, status: 'success', data })
       } catch (error) {
         if (
           !active ||
@@ -105,58 +250,60 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
         ) {
           return
         }
-
-        if (error instanceof SecFetchError && error.kind === 'rate-limit') {
-          setResult({
-            ticker,
-            status: 'rate-limit',
-            message: error.message,
-            retryAfterSeconds: error.retryAfterSeconds,
-          })
-          return
+        setIncomeResult(toTickerLoadFailure(ticker, error))
+      } finally {
+        if (controllersRef.current.income === controller) {
+          delete controllersRef.current.income
         }
-
-        if (error instanceof SecFetchError) {
-          setResult({
-            ticker,
-            status: 'error',
-            message: error.message,
-            kind:
-              error.kind === 'network' || error.kind === 'invalid-response'
-                ? error.kind
-                : 'http',
-            httpStatus: error.status,
-          })
-          return
-        }
-
-        setResult({
-          ticker,
-          status: 'error',
-          message: 'An unexpected error occurred while loading SEC filing data.',
-          kind: 'http',
-          httpStatus: null,
-        })
       }
     }
 
-    void load()
+    void loadInitialIncome()
 
     return () => {
       active = false
-      controller.abort()
+      mountedRef.current = false
+      for (const controller of Object.values(controllersRef.current)) {
+        controller?.abort()
+      }
+      controllersRef.current = {}
     }
-  }, [ticker, attempt])
+  }, [ticker])
 
-  const activeResult = result?.ticker === ticker ? result : null
-  const endpoint = `/api/sec/${encodeURIComponent(ticker)}/income-statement`
+  function handleSelectTab(tab: StatementTabId) {
+    setActiveTab(tab)
+    const result =
+      tab === 'income'
+        ? incomeResult
+        : tab === 'balance'
+          ? balanceResult
+          : cashFlowResult
+    if (!result || result.ticker !== ticker) void loadTab(tab)
+  }
 
-  const companyName =
-    activeResult?.status === 'success' ? activeResult.data.companyName : ticker
-  const cikText =
-    activeResult?.status === 'success'
-      ? ` · CIK ${activeResult.data.cik}`
-      : ''
+  const activeConfig =
+    TAB_CONFIG.find((tab) => tab.id === activeTab) ?? TAB_CONFIG[0]
+  const activeResult =
+    activeTab === 'income'
+      ? incomeResult
+      : activeTab === 'balance'
+        ? balanceResult
+        : cashFlowResult
+  const currentResult =
+    activeResult?.ticker === ticker ? activeResult : null
+  const endpoint = activeConfig.endpoint.replace(
+    ':ticker',
+    encodeURIComponent(ticker),
+  )
+  const companyData =
+    incomeResult?.ticker === ticker && incomeResult.status === 'success'
+      ? incomeResult.data
+      : balanceResult?.ticker === ticker && balanceResult.status === 'success'
+        ? balanceResult.data
+        : cashFlowResult?.ticker === ticker &&
+            cashFlowResult.status === 'success'
+          ? cashFlowResult.data
+          : null
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-8 text-slate-900 sm:py-12">
@@ -169,11 +316,12 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-3xl font-semibold tracking-tight">
-                {companyName}
+                {companyData?.companyName ?? ticker}
               </h1>
               <p className="mt-2 text-slate-600">
                 {ticker}
-                {cikText} · Form 10-K / 10-K/A annual income statement
+                {companyData ? ` · CIK ${companyData.cik}` : ''} · Form 10-K /
+                10-K/A annual statements
               </p>
             </div>
             <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">
@@ -181,116 +329,178 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
             </span>
           </div>
           <p className="mt-4 max-w-3xl text-sm text-slate-700">
-            This page shows real historical income statement data retrieved from
-            the U.S. SEC EDGAR Company Facts API through{' '}
+            This page shows annual income statement, balance sheet, and cash
+            flow data from SEC EDGAR through{' '}
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
               {endpoint}
             </code>
-            . Each fiscal year header lists its exact period-end date.
+            . Each statement loads when first selected. Period-end dates appear
+            under fiscal years; amounts default to USD millions.
           </p>
         </section>
 
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-          {!activeResult && <LoadingSkeleton ticker={ticker} />}
+          <div
+            aria-label={`${ticker} SEC EDGAR financial statements`}
+            className="mb-6 flex flex-wrap gap-2 border-b border-slate-200"
+            role="tablist"
+          >
+            {TAB_CONFIG.map((tab) => {
+              const isSelected = tab.id === activeTab
+              return (
+                <button
+                  aria-controls={`sec-panel-${tab.id}`}
+                  aria-selected={isSelected}
+                  className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                    isSelected
+                      ? 'border-emerald-700 text-emerald-900'
+                      : 'border-transparent text-slate-600 hover:text-slate-900'
+                  }`}
+                  id={`sec-tab-${tab.id}`}
+                  key={tab.id}
+                  onClick={() => handleSelectTab(tab.id)}
+                  role="tab"
+                  type="button"
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
 
-          {activeResult?.status === 'rate-limit' && (
-            <div
-              className="rounded-lg border border-amber-300 bg-amber-50 p-5 text-amber-950"
-              role="alert"
-            >
-              <h2 className="text-lg font-semibold">
-                SEC EDGAR rate limit reached
-              </h2>
-              <p className="mt-2 text-sm">{activeResult.message}</p>
-              {activeResult.retryAfterSeconds !== null && (
-                <p className="mt-1 text-sm">
-                  Suggested wait time:{' '}
-                  <span className="font-semibold">
-                    {activeResult.retryAfterSeconds}{' '}
-                    {activeResult.retryAfterSeconds === 1
-                      ? 'second'
-                      : 'seconds'}
-                  </span>
-                  .
-                </p>
-              )}
-              <button
-                className="mt-4 rounded-md bg-amber-900 px-4 py-2 text-sm font-medium text-white hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900"
-                onClick={() => {
-                  setResult(null)
-                  setAttempt((current) => current + 1)
-                }}
-                type="button"
+          <div
+            aria-labelledby={`sec-tab-${activeTab}`}
+            id={`sec-panel-${activeTab}`}
+            role="tabpanel"
+            tabIndex={0}
+          >
+            {(!currentResult || currentResult.status === 'loading') && (
+              <LoadingSkeleton label={activeConfig.loadingLabel} ticker={ticker} />
+            )}
+
+            {currentResult?.status === 'rate-limit' && (
+              <div
+                className="rounded-lg border border-amber-300 bg-amber-50 p-5 text-amber-950"
+                role="alert"
               >
-                Try again
-              </button>
-            </div>
-          )}
-
-          {activeResult?.status === 'error' && (
-            <div
-              className="rounded-lg border border-rose-300 bg-rose-50 p-5 text-rose-950"
-              role="alert"
-            >
-              <h2 className="text-lg font-semibold">
-                {activeResult.httpStatus === 400
-                  ? 'Invalid ticker symbol'
-                  : activeResult.httpStatus === 404
-                    ? `Ticker ${ticker} not found`
-                    : 'Could not load SEC filing data'}
-              </h2>
-              <p className="mt-2 text-sm">{activeResult.message}</p>
-              {activeResult.httpStatus !== null && (
-                <p className="mt-1 text-xs text-rose-800">
-                  HTTP status: {activeResult.httpStatus}
-                </p>
-              )}
-              {activeResult.kind === 'invalid-response' && (
-                <p className="mt-2 text-xs text-rose-900">
-                  Note:{' '}
-                  <code className="rounded bg-rose-100 px-1 py-0.5">
-                    {endpoint}
-                  </code>{' '}
-                  is a server endpoint and must be running (for example on Vercel
-                  or with{' '}
-                  <code className="rounded bg-rose-100 px-1 py-0.5">
-                    vercel dev
-                  </code>
-                  ).
-                </p>
-              )}
-              <div className="mt-4 flex flex-wrap gap-3">
-                {activeResult.httpStatus === 400 ||
-                activeResult.httpStatus === 404 ? (
-                  <Link
-                    className="rounded-md bg-rose-900 px-4 py-2 text-sm font-medium text-white hover:bg-rose-800"
-                    to="/"
-                  >
-                    Back to search
-                  </Link>
-                ) : (
-                  <button
-                    className="rounded-md bg-rose-900 px-4 py-2 text-sm font-medium text-white hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900"
-                    onClick={() => {
-                      setResult(null)
-                      setAttempt((current) => current + 1)
-                    }}
-                    type="button"
-                  >
-                    Try again
-                  </button>
+                <h2 className="text-lg font-semibold">
+                  SEC EDGAR rate limit reached
+                </h2>
+                <p className="mt-2 text-sm">{currentResult.message}</p>
+                {currentResult.retryAfterSeconds !== null && (
+                  <p className="mt-1 text-sm">
+                    Suggested wait time:{' '}
+                    <span className="font-semibold">
+                      {currentResult.retryAfterSeconds}{' '}
+                      {currentResult.retryAfterSeconds === 1
+                        ? 'second'
+                        : 'seconds'}
+                    </span>
+                    .
+                  </p>
                 )}
+                <button
+                  className="mt-4 rounded-md bg-amber-900 px-4 py-2 text-sm font-medium text-white hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900"
+                  onClick={() => void loadTab(activeTab)}
+                  type="button"
+                >
+                  Try again
+                </button>
               </div>
-            </div>
-          )}
+            )}
 
-          {activeResult?.status === 'success' && (
-            <SecIncomeStatementTable
-              data={adaptMultiCompanyIncomeStatement(activeResult.data)}
-              onUnitChange={setUnit}
-              unit={unit}
-            />
-          )}
+            {currentResult?.status === 'error' && (
+              <div
+                className="rounded-lg border border-rose-300 bg-rose-50 p-5 text-rose-950"
+                role="alert"
+              >
+                <h2 className="text-lg font-semibold">
+                  {currentResult.httpStatus === 400
+                    ? 'Invalid ticker symbol'
+                    : currentResult.httpStatus === 404
+                      ? `Ticker ${ticker} not found`
+                      : `Could not load SEC ${activeConfig.loadingLabel} data`}
+                </h2>
+                <p className="mt-2 text-sm">{currentResult.message}</p>
+                {currentResult.httpStatus !== null && (
+                  <p className="mt-1 text-xs text-rose-800">
+                    HTTP status: {currentResult.httpStatus}
+                  </p>
+                )}
+                {currentResult.kind === 'invalid-response' && (
+                  <p className="mt-2 text-xs text-rose-900">
+                    Note:{' '}
+                    <code className="rounded bg-rose-100 px-1 py-0.5">
+                      {endpoint}
+                    </code>{' '}
+                    is a server endpoint and must be running (for example on
+                    Vercel or with{' '}
+                    <code className="rounded bg-rose-100 px-1 py-0.5">
+                      vercel dev
+                    </code>
+                    ).
+                  </p>
+                )}
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {currentResult.httpStatus === 400 ||
+                  currentResult.httpStatus === 404 ? (
+                    <Link
+                      className="rounded-md bg-rose-900 px-4 py-2 text-sm font-medium text-white hover:bg-rose-800"
+                      to="/"
+                    >
+                      Back to search
+                    </Link>
+                  ) : (
+                    <button
+                      className="rounded-md bg-rose-900 px-4 py-2 text-sm font-medium text-white hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900"
+                      onClick={() => void loadTab(activeTab)}
+                      type="button"
+                    >
+                      Try again
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'income' &&
+              incomeResult?.ticker === ticker &&
+              incomeResult.status === 'success' && (
+                <SecIncomeStatementTable
+                  data={adaptMultiCompanyIncomeStatement(incomeResult.data)}
+                  onUnitChange={setUnit}
+                  unit={unit}
+                />
+              )}
+
+            {activeTab === 'balance' &&
+              balanceResult?.ticker === ticker &&
+              balanceResult.status === 'success' && (
+                <SecStatementTable
+                  missingValueLabel="N/A"
+                  onUnitChange={setUnit}
+                  statement={mapSecMultiCompanyBalanceSheet(
+                    balanceResult.data,
+                    unit,
+                  )}
+                  unit={unit}
+                />
+              )}
+
+            {activeTab === 'cashFlow' &&
+              cashFlowResult?.ticker === ticker &&
+              cashFlowResult.status === 'success' && (
+                <SecStatementTable
+                  missingValueLabel="N/A"
+                  onUnitChange={setUnit}
+                  statement={mapSecMultiCompanyCashFlow(
+                    cashFlowResult.data,
+                    unit,
+                  )}
+                  unit={unit}
+                />
+              )}
+          </div>
         </section>
       </div>
     </main>
@@ -309,5 +519,5 @@ export function SecTickerPage() {
     return <SecAaplPage />
   }
 
-  return <DynamicSecCompanyView ticker={normalized} />
+  return <DynamicSecCompanyView key={normalized} ticker={normalized} />
 }
