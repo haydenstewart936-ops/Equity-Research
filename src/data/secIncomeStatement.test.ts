@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildSecChartData,
+  calculateSecMarginsAndGrowth,
   fetchAaplIncomeStatement,
+  formatScaledSecUsd,
   formatSecDate,
+  formatSecPercent,
   formatSecPeriodRange,
   formatSecUsd,
   mapSecIncomeStatement,
@@ -502,5 +505,144 @@ describe('buildSecChartData', () => {
       'FY2023',
       'FY2024',
     ])
+  })
+})
+
+describe('formatScaledSecUsd and formatSecPercent', () => {
+  it('formats already-scaled USD values for the chart and table', () => {
+    expect(formatScaledSecUsd(391.04, 'billions')).toBe('$391.04B')
+    expect(formatScaledSecUsd(-2.5, 'billions')).toBe('($2.50B)')
+    expect(formatScaledSecUsd(391035, 'millions')).toBe('$391,035M')
+    expect(formatScaledSecUsd(0, 'billions')).toBe('$0.00B')
+    expect(formatScaledSecUsd(-0.001, 'billions')).toBe('$0.00B')
+    expect(formatScaledSecUsd(null, 'billions')).toBe('Unavailable')
+    expect(formatScaledSecUsd(Number.NaN, 'millions')).toBe('Unavailable')
+  })
+
+  it('formats ratios as plain percentages and avoids -0.0%', () => {
+    expect(formatSecPercent(0.33)).toBe('33.0%')
+    expect(formatSecPercent(-0.05)).toBe('-5.0%')
+    expect(formatSecPercent(0)).toBe('0.0%')
+    expect(formatSecPercent(-0.0001)).toBe('0.0%')
+    expect(formatSecPercent(null)).toBe('Unavailable')
+    expect(formatSecPercent(Number.POSITIVE_INFINITY)).toBe('Unavailable')
+  })
+})
+
+describe('calculateSecMarginsAndGrowth', () => {
+  it('computes normal YoY growth and margins and marks first-year YoY Unavailable', () => {
+    // Hand-checked from makeSampleResponse():
+    // FY2023 revenue = 383.285B, operatingIncome = 114.301B (29.8%), netIncome = 96.995B (25.3%)
+    // FY2024 revenue = 391.035B (+2.0% YoY), operatingIncome = 123.216B (31.5%), netIncome = null
+    const rows = calculateSecMarginsAndGrowth(makeSampleResponse())
+
+    const yoy = rows.find((row) => row.id === 'yoyRevenueGrowth')
+    const operating = rows.find((row) => row.id === 'operatingMargin')
+    const net = rows.find((row) => row.id === 'netProfitMargin')
+
+    expect(yoy?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Unavailable',
+      '2.0%',
+    ])
+    expect(operating?.cells.map((cell) => cell.formattedValue)).toEqual([
+      '29.8%',
+      '31.5%',
+    ])
+    expect(net?.cells.map((cell) => cell.formattedValue)).toEqual([
+      '25.3%',
+      'Unavailable',
+    ])
+    expect(yoy?.cells[0].value).toBeNull()
+    expect(yoy?.cells[1].value).toBeCloseTo(
+      (391_035_000_000 - 383_285_000_000) / 383_285_000_000,
+      6,
+    )
+  })
+
+  it('returns Unavailable for null inputs and never coerces null to 0', () => {
+    const sample = makeSampleResponse()
+    sample.years[1].revenue = { value: null, unit: null, source: null }
+    sample.years[0].operatingIncome = { value: null, unit: null, source: null }
+
+    const rows = calculateSecMarginsAndGrowth(sample)
+    const yoy = rows.find((row) => row.id === 'yoyRevenueGrowth')
+    const operating = rows.find((row) => row.id === 'operatingMargin')
+    const net = rows.find((row) => row.id === 'netProfitMargin')
+
+    expect(yoy?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Unavailable',
+      'Unavailable',
+    ])
+    expect(operating?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Unavailable',
+      'Unavailable',
+    ])
+    expect(net?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Unavailable',
+      'Unavailable',
+    ])
+  })
+
+  it('returns Not meaningful when denominator is zero or negative', () => {
+    const sample = makeSampleResponse()
+    // FY2023 has revenue = 0; FY2024 has revenue = -100B
+    sample.years[1] = {
+      ...sample.years[1],
+      revenue: { value: 0, unit: 'USD', source: null },
+      operatingIncome: { value: 10_000_000_000, unit: 'USD', source: null },
+      netIncome: { value: 5_000_000_000, unit: 'USD', source: null },
+    }
+    sample.years[0] = {
+      ...sample.years[0],
+      revenue: { value: -100_000_000_000, unit: 'USD', source: null },
+      operatingIncome: { value: -20_000_000_000, unit: 'USD', source: null },
+      netIncome: { value: -30_000_000_000, unit: 'USD', source: null },
+    }
+
+    const rows = calculateSecMarginsAndGrowth(sample)
+    const yoy = rows.find((row) => row.id === 'yoyRevenueGrowth')
+    const operating = rows.find((row) => row.id === 'operatingMargin')
+    const net = rows.find((row) => row.id === 'netProfitMargin')
+
+    expect(yoy?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Unavailable',
+      'Not meaningful',
+    ])
+    expect(operating?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Not meaningful',
+      'Not meaningful',
+    ])
+    expect(net?.cells.map((cell) => cell.formattedValue)).toEqual([
+      'Not meaningful',
+      'Not meaningful',
+    ])
+  })
+
+  it('handles negative net income with positive revenue and negative prior revenue', () => {
+    const sample = makeSampleResponse()
+    // FY2023 negative revenue makes FY2024 YoY growth Not meaningful
+    sample.years[1] = {
+      ...sample.years[1],
+      revenue: { value: -50_000_000_000, unit: 'USD', source: null },
+      operatingIncome: { value: -10_000_000_000, unit: 'USD', source: null },
+      netIncome: { value: -15_000_000_000, unit: 'USD', source: null },
+    }
+    // FY2024 positive revenue with negative net income gives -5.0% net margin
+    sample.years[0] = {
+      ...sample.years[0],
+      revenue: { value: 200_000_000_000, unit: 'USD', source: null },
+      operatingIncome: { value: 20_000_000_000, unit: 'USD', source: null },
+      netIncome: { value: -10_000_000_000, unit: 'USD', source: null },
+    }
+
+    const rows = calculateSecMarginsAndGrowth(sample)
+    const yoy = rows.find((row) => row.id === 'yoyRevenueGrowth')
+    const operating = rows.find((row) => row.id === 'operatingMargin')
+    const net = rows.find((row) => row.id === 'netProfitMargin')
+
+    expect(yoy?.cells[1].formattedValue).toBe('Not meaningful')
+    expect(operating?.cells[1].formattedValue).toBe('10.0%')
+    expect(net?.cells[1].formattedValue).toBe('-5.0%')
+    expect(net?.cells[1].value).toBeCloseTo(-0.05, 6)
   })
 })

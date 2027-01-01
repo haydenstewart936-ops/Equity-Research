@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SecIncomeStatementChart } from './SecIncomeStatementChart'
 import {
+  calculateSecMarginsAndGrowth,
   formatSecDate,
   formatSecPeriodRange,
   mapSecIncomeStatement,
@@ -15,6 +16,8 @@ interface SecIncomeStatementTableProps {
 export function SecIncomeStatementTable({ data }: SecIncomeStatementTableProps) {
   const [unit, setUnit] = useState<SecDisplayUnit>('billions')
   const mapped = mapSecIncomeStatement(data, unit)
+  // Can be unified with src/lib/financialRatios.ts once all 3 SEC statements exist.
+  const ratioRows = calculateSecMarginsAndGrowth(data)
 
   if (mapped.fiscalYears.length === 0) {
     return (
@@ -159,6 +162,70 @@ export function SecIncomeStatementTable({ data }: SecIncomeStatementTableProps) 
           to view the filing index on sec.gov in a new tab.
         </p>
       </div>
+
+      <section aria-labelledby="sec-margins-heading">
+        <h3
+          className="text-lg font-semibold text-slate-900"
+          id="sec-margins-heading"
+        >
+          Key margins &amp; growth
+        </h3>
+        <p className="mt-1 text-sm text-slate-600">
+          Calculated from the annual income statement values above. Missing
+          inputs show <span className="font-medium">Unavailable</span>, and
+          zero or negative denominators show{' '}
+          <span className="font-medium">Not meaningful</span>.
+        </p>
+        <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+            <thead className="bg-slate-50">
+              <tr className="border-b border-slate-200">
+                <th className="px-4 py-2.5 font-semibold text-slate-900" scope="col">
+                  Metric
+                </th>
+                {mapped.fiscalYears.map((fy) => (
+                  <th
+                    className="px-4 py-2.5 text-right font-semibold text-slate-900"
+                    key={`ratio-head-${fy.periodEnd}`}
+                    scope="col"
+                  >
+                    {fy.fiscalYearLabel}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {ratioRows.map((row) => (
+                <tr
+                  className="border-b border-slate-100 text-slate-800 last:border-b-0"
+                  key={row.id}
+                >
+                  <th className="px-4 py-2.5 text-left align-top font-medium" scope="row">
+                    <span className="block">{row.label}</span>
+                    <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                      {row.description}
+                    </span>
+                  </th>
+                  {row.cells.map((cell) => (
+                    <td
+                      className="px-4 py-2.5 text-right align-top tabular-nums"
+                      key={`${row.id}-${cell.periodEnd}`}
+                    >
+                      {cell.value === null ? (
+                        <span className="font-normal italic text-slate-500">
+                          {cell.formattedValue}
+                        </span>
+                      ) : (
+                        cell.formattedValue
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <SecIncomeStatementChart data={data} unit={unit} />
 

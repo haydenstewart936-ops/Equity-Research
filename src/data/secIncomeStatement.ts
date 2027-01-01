@@ -71,6 +71,20 @@ export interface SecIncomeStatementChartPoint {
   netIncome: number | null
 }
 
+export interface SecRatioCell {
+  fiscalYear: number
+  periodEnd: string
+  value: number | null
+  formattedValue: string
+}
+
+export interface SecMetricRatioRow {
+  id: 'yoyRevenueGrowth' | 'operatingMargin' | 'netProfitMargin'
+  label: string
+  description: string
+  cells: SecRatioCell[]
+}
+
 export interface MappedSecIncomeStatement {
   ticker: 'AAPL'
   cik: '0000320193'
@@ -93,6 +107,11 @@ const billionsFormatter = new Intl.NumberFormat('en-US', {
 const millionsFormatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
+})
+
+const percentFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
 })
 
 const utcDateFormatter = new Intl.DateTimeFormat('en-US', {
@@ -132,6 +151,26 @@ const METRIC_DEFINITIONS: ReadonlyArray<{
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 
+export function formatScaledSecUsd(
+  value: number | null | undefined,
+  unit: SecDisplayUnit = 'billions',
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return 'Unavailable'
+  }
+
+  const suffix = unit === 'billions' ? 'B' : 'M'
+  const formatter = unit === 'billions' ? billionsFormatter : millionsFormatter
+
+  const formattedNumber = formatter.format(Math.abs(value))
+  const numericDisplay = Number(formattedNumber.replaceAll(',', ''))
+  const isNegative = value < 0 && numericDisplay > 0
+
+  return isNegative
+    ? `($${formattedNumber}${suffix})`
+    : `$${formattedNumber}${suffix}`
+}
+
 export function formatSecUsd(
   value: number | null | undefined,
   unit: SecDisplayUnit = 'billions',
@@ -141,17 +180,105 @@ export function formatSecUsd(
   }
 
   const divisor = unit === 'billions' ? 1_000_000_000 : 1_000_000
-  const suffix = unit === 'billions' ? 'B' : 'M'
-  const formatter = unit === 'billions' ? billionsFormatter : millionsFormatter
+  return formatScaledSecUsd(value / divisor, unit)
+}
 
-  const scaled = Math.abs(value) / divisor
-  const formattedNumber = formatter.format(scaled)
+export function formatSecPercent(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return 'Unavailable'
+  }
+
+  const percentValue = Math.abs(value) * 100
+  const formattedNumber = percentFormatter.format(percentValue)
   const numericDisplay = Number(formattedNumber.replaceAll(',', ''))
   const isNegative = value < 0 && numericDisplay > 0
 
-  return isNegative
-    ? `($${formattedNumber}${suffix})`
-    : `$${formattedNumber}${suffix}`
+  return isNegative ? `-${formattedNumber}%` : `${formattedNumber}%`
+}
+
+// These income-statement ratios can be unified with src/lib/financialRatios.ts
+// once all 3 SEC statements exist.
+function calculateSecRatio(
+  numerator: number | null | undefined,
+  denominator: number | null | undefined,
+): { value: number | null; formattedValue: string } {
+  if (
+    numerator === null ||
+    numerator === undefined ||
+    denominator === null ||
+    denominator === undefined ||
+    !Number.isFinite(numerator) ||
+    !Number.isFinite(denominator)
+  ) {
+    return { value: null, formattedValue: 'Unavailable' }
+  }
+
+  if (denominator <= 0) {
+    return { value: null, formattedValue: 'Not meaningful' }
+  }
+
+  const ratio = numerator / denominator
+  return { value: ratio, formattedValue: formatSecPercent(ratio) }
+}
+
+export function calculateSecMarginsAndGrowth(
+  response: SecAaplIncomeStatementResponse,
+): SecMetricRatioRow[] {
+  const sortedYears = [...response.years]
+    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
+    .slice(-5)
+
+  return [
+    {
+      id: 'yoyRevenueGrowth',
+      label: 'YoY revenue growth',
+      description:
+        'Percentage change in revenue compared with the prior fiscal year.',
+      cells: sortedYears.map((year, index) => {
+        const currentRevenue = year.revenue.value
+        const priorRevenue = index > 0 ? sortedYears[index - 1].revenue.value : null
+
+        if (index === 0 || currentRevenue === null || priorRevenue === null) {
+          return {
+            fiscalYear: year.fiscalYear,
+            periodEnd: year.periodEnd,
+            value: null,
+            formattedValue: 'Unavailable',
+          }
+        }
+
+        const result = calculateSecRatio(
+          currentRevenue - priorRevenue,
+          priorRevenue,
+        )
+        return {
+          fiscalYear: year.fiscalYear,
+          periodEnd: year.periodEnd,
+          ...result,
+        }
+      }),
+    },
+    {
+      id: 'operatingMargin',
+      label: 'Operating margin',
+      description: 'Operating income divided by revenue.',
+      cells: sortedYears.map((year) => ({
+        fiscalYear: year.fiscalYear,
+        periodEnd: year.periodEnd,
+        ...calculateSecRatio(year.operatingIncome.value, year.revenue.value),
+      })),
+    },
+    {
+      id: 'netProfitMargin',
+      label: 'Net profit margin',
+      description: 'Net income divided by revenue.',
+      cells: sortedYears.map((year) => ({
+        fiscalYear: year.fiscalYear,
+        periodEnd: year.periodEnd,
+        ...calculateSecRatio(year.netIncome.value, year.revenue.value),
+      })),
+    },
+  ]
 }
 
 export function formatSecDate(isoDate: string | null | undefined): string {

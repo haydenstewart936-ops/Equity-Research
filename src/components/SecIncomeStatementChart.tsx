@@ -3,6 +3,7 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
+  Rectangle,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -11,6 +12,7 @@ import {
 } from 'recharts'
 import {
   buildSecChartData,
+  formatScaledSecUsd,
   type SecDisplayUnit,
   type SecIncomeStatementChartPoint,
 } from '../data/secIncomeStatement'
@@ -37,29 +39,45 @@ const SERIES = [
   { key: 'netIncome', label: 'Net income', color: '#0f172a' },
 ] as const
 
-const billionsFormatter = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
-
-const millionsFormatter = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-})
-
 const axisFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
 })
 
-function formatScaledValue(value: number | null, unit: SecDisplayUnit): string {
-  if (value === null || !Number.isFinite(value)) return 'Unavailable'
+interface RoundedBarShapeProps {
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  fill?: string
+}
 
-  const suffix = unit === 'billions' ? 'B' : 'M'
-  const formatter = unit === 'billions' ? billionsFormatter : millionsFormatter
-  const formatted = formatter.format(Math.abs(value))
-  const isNegative = value < 0 && Number(formatted.replaceAll(',', '')) > 0
+function RoundedBarShape({
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+  fill,
+}: RoundedBarShapeProps) {
+  if (width <= 0 || height === 0) return null
 
-  return isNegative ? `($${formatted}${suffix})` : `$${formatted}${suffix}`
+  // Normalize negative bars so outer corners stay rounded away from the 0 line.
+  const isNegative = height < 0
+  const rectY = isNegative ? y + height : y
+  const rectHeight = Math.abs(height)
+  const radius: [number, number, number, number] = isNegative
+    ? [0, 0, 4, 4]
+    : [4, 4, 0, 0]
+
+  return (
+    <Rectangle
+      fill={fill}
+      height={rectHeight}
+      radius={radius}
+      width={width}
+      x={x}
+      y={rectY}
+    />
+  )
 }
 
 function formatAxisTick(value: number, unit: SecDisplayUnit): string {
@@ -96,7 +114,7 @@ function SecChartTooltip({ active, payload, unit }: ChartTooltipProps) {
                     : 'font-medium text-slate-900'
                 }`}
               >
-                {formatScaledValue(metricValue, unit)}
+                {formatScaledSecUsd(metricValue, unit)}
               </dd>
             </div>
           )
@@ -178,7 +196,7 @@ export function SecIncomeStatementChart({
                 key={series.key}
                 maxBarSize={42}
                 name={series.label}
-                radius={[4, 4, 0, 0]}
+                shape={<RoundedBarShape />}
               />
             ))}
           </BarChart>
