@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   formatSecDate,
   formatSecPercent,
@@ -12,6 +12,12 @@ import {
   type SecDcfAssumptionFields,
   type SecDcfFieldKey,
 } from '../data/secDcf'
+import {
+  deleteDcfAssumptions,
+  getSavedDcfAssumptions,
+  savedResearchErrorMessage,
+  saveDcfAssumptions,
+} from '../data/savedResearch'
 import type {
   SecTickerDcfDefaults,
   SecTickerDcfSource,
@@ -22,7 +28,7 @@ import type {
   SecAaplIncomeStatementResponse,
 } from '../types/sec'
 
-type SecDcfPanelProps =
+type SecDcfPanelProps = { ticker: string } & (
   | {
       kind: 'apple'
       incomeStatement: SecAaplIncomeStatementResponse
@@ -33,6 +39,7 @@ type SecDcfPanelProps =
       kind: 'dynamic'
       defaults: SecTickerDcfDefaults
     }
+)
 
 interface PanelDefaults {
   companyName: string
@@ -237,10 +244,100 @@ function fmtPrice(value: number): string {
   return value < 0 ? `-$${rounded}` : `$${rounded}`
 }
 
+function mergeSavedFields(
+  defaults: SecDcfAssumptionFields,
+  savedFields: Record<string, string>,
+): SecDcfAssumptionFields {
+  const fields = { ...defaults }
+  for (const { key } of FIELDS) {
+    if (Object.hasOwn(savedFields, key) && typeof savedFields[key] === 'string') {
+      fields[key] = savedFields[key]
+    }
+  }
+  return fields
+}
+
+function formatSavedAt(timestamp: string): string {
+  const date = new Date(timestamp)
+  return Number.isFinite(date.getTime()) ? date.toLocaleString() : timestamp
+}
+
 export function SecDcfPanel(props: SecDcfPanelProps) {
-  const defaults = panelDefaults(props)
+  const { kind, ticker } = props
+  const dynamicDefaults = kind === 'dynamic' ? props.defaults : null
+  const incomeStatement = kind === 'apple' ? props.incomeStatement : null
+  const balanceSheet = kind === 'apple' ? props.balanceSheet : null
+  const cashFlow = kind === 'apple' ? props.cashFlow : null
+  const defaults = useMemo(() => {
+    if (kind === 'dynamic') {
+      if (!dynamicDefaults) {
+        throw new Error('Dynamic DCF defaults are required.')
+      }
+      return panelDefaults({ kind, ticker, defaults: dynamicDefaults })
+    }
+
+    if (!incomeStatement || !balanceSheet || !cashFlow) {
+      throw new Error('Apple financial statements are required for its DCF.')
+    }
+    return panelDefaults({
+      kind,
+      ticker,
+      incomeStatement,
+      balanceSheet,
+      cashFlow,
+    })
+  }, [
+    balanceSheet,
+    cashFlow,
+    dynamicDefaults,
+    incomeStatement,
+    kind,
+    ticker,
+  ])
   const [fields, setFields] = useState<SecDcfAssumptionFields>(defaults.fields)
   const [touched, setTouched] = useState<Set<SecDcfFieldKey>>(() => new Set())
+  const [loadedDefaults, setLoadedDefaults] =
+    useState<SecDcfAssumptionFields | null>(null)
+  const [savedAt, setSavedAt] = useState<string | null>(null)
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [storageBusy, setStorageBusy] = useState(false)
+  const [storageMessage, setStorageMessage] = useState<string | null>(null)
+  const [storageError, setStorageError] = useState(false)
+  const isLoadingSaved = loadedDefaults !== defaults.fields
+
+  useEffect(() => {
+    let active = true
+    void getSavedDcfAssumptions(ticker).then((result) => {
+      if (!active) return
+
+      if (!result.ok) {
+        setFields(defaults.fields)
+        setSavedAt(null)
+        setHasUnsavedChanges(false)
+        setStorageMessage(savedResearchErrorMessage(result.error))
+        setStorageError(true)
+      } else if (result.value) {
+        setFields(mergeSavedFields(defaults.fields, result.value.fields))
+        setSavedAt(result.value.savedAt)
+        setHasUnsavedChanges(false)
+        setStorageMessage(null)
+        setStorageError(false)
+      } else {
+        setFields(defaults.fields)
+        setSavedAt(null)
+        setHasUnsavedChanges(false)
+        setStorageMessage(null)
+        setStorageError(false)
+      }
+
+      setTouched(new Set())
+      setLoadedDefaults(defaults.fields)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [defaults.fields, ticker])
 
   const parsed = parseSecDcfFields(fields, defaults.fiscalYear)
   const calculation = parsed.valid ? calculateSecDcf(parsed.assumptions) : null
@@ -249,6 +346,50 @@ export function SecDcfPanel(props: SecDcfPanelProps) {
   function updateField(key: SecDcfFieldKey, value: string) {
     setFields((current) => ({ ...current, [key]: value }))
     setTouched((current) => new Set(current).add(key))
+    setHasUnsavedChanges(true)
+    setStorageMessage(null)
+    setStorageError(false)
+  }
+
+  async function handleSaveAssumptions() {
+    setStorageBusy(true)
+    setStorageMessage(null)
+    const result = await saveDcfAssumptions(ticker, fields)
+    if (result.ok) {
+      setSavedAt(result.value.savedAt)
+      setHasUnsavedChanges(false)
+      setStorageMessage('Assumptions saved successfully.')
+      setStorageError(false)
+    } else {
+      setStorageMessage(savedResearchErrorMessage(result.error))
+      setStorageError(true)
+    }
+    setStorageBusy(false)
+  }
+
+  async function handleResetToDefaults() {
+    setStorageBusy(true)
+    setStorageMessage(null)
+    const result = await deleteDcfAssumptions(ticker)
+    if (result.ok) {
+      setFields(defaults.fields)
+      setTouched(new Set())
+      setSavedAt(null)
+      setHasUnsavedChanges(false)
+      setStorageMessage(
+        result.value
+          ? 'Saved assumptions cleared; defaults restored.'
+          : 'Defaults restored.',
+      )
+      setStorageError(false)
+    } else {
+      setFields(defaults.fields)
+      setTouched(new Set())
+      setHasUnsavedChanges(savedAt !== null)
+      setStorageMessage(savedResearchErrorMessage(result.error))
+      setStorageError(true)
+    }
+    setStorageBusy(false)
   }
 
   function renderField(definition: FieldDefinition) {
@@ -283,6 +424,7 @@ export function SecDcfPanel(props: SecDcfPanelProps) {
               .join(' ') || undefined}
             aria-invalid={Boolean(error)}
             className="min-w-0 flex-1 rounded-l-md px-3 py-2 text-right text-sm tabular-nums outline-none"
+            disabled={isLoadingSaved || storageBusy}
             id={`sec-dcf-${definition.key}`}
             inputMode="decimal"
             onChange={(event) => updateField(definition.key, event.target.value)}
@@ -379,17 +521,60 @@ export function SecDcfPanel(props: SecDcfPanelProps) {
             </p>
           )}
         </div>
-        <button
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          onClick={() => {
-            setFields(defaults.fields)
-            setTouched(new Set())
-          }}
-          type="button"
-        >
-          {defaults.isDynamic ? 'Reset to SEC baseline' : 'Reset to 10-K defaults'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="rounded-md bg-olive px-3 py-1.5 text-sm font-medium text-white hover:bg-olive-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isLoadingSaved || storageBusy}
+            onClick={() => void handleSaveAssumptions()}
+            type="button"
+          >
+            Save assumptions
+          </button>
+          <button
+            className="rounded-md border border-rule-strong px-3 py-1.5 text-sm font-medium text-ink-muted hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isLoadingSaved || storageBusy}
+            onClick={() => void handleResetToDefaults()}
+            type="button"
+          >
+            Reset to defaults
+          </button>
+        </div>
       </div>
+
+      {isLoadingSaved && (
+        <p className="text-sm text-ink-muted" role="status">
+          Loading saved assumptions…
+        </p>
+      )}
+      {savedAt && (
+        <p
+          className="rounded-md border border-olive-border bg-olive-soft px-3 py-2 text-sm text-olive"
+          role="status"
+        >
+          <span className="font-semibold">Saved locally in this browser</span>
+          {' · '}
+          <time dateTime={savedAt}>{formatSavedAt(savedAt)}</time>
+          {hasUnsavedChanges
+            ? ' · Unsaved edits are only in this session.'
+            : ' · These saved values override the starting assumptions.'}
+          <span className="mt-1 block text-xs text-ink-muted">
+            SEC filing source details below describe the reported baseline, not
+            this saved override.
+          </span>
+        </p>
+      )}
+      {storageMessage && (
+        <p
+          className={`rounded-md p-3 text-sm ${
+            storageError
+              ? 'border border-brick-border bg-brick-soft text-brick'
+              : 'border border-rule bg-surface-subtle text-ink-muted'
+          }`}
+          role={storageError ? 'alert' : 'status'}
+        >
+          {storageMessage}
+        </p>
+      )}
 
       {defaults.missingItems.length > 0 && (
         <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">

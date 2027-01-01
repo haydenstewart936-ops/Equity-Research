@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { ResearchNotesCard } from '../components/ResearchNotesCard'
 import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import {
@@ -7,6 +8,7 @@ import {
   SecMultiCompanyCashFlowChart,
 } from '../components/SecMultiCompanyCharts'
 import { SecStatementTable } from '../components/SecStatementTable'
+import { WatchlistButton } from '../components/WatchlistButton'
 import {
   SecFetchError,
   type SecDisplayUnit,
@@ -379,6 +381,17 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
               valuationInputsResult.status === 'success'
             ? valuationInputsResult.data
             : null
+  const dcfDefaults = useMemo(() => {
+    if (
+      valuationInputsResult?.ticker !== ticker ||
+      valuationInputsResult.status !== 'success' ||
+      valuationInputsResult.data.industry.dcfEligibility !== 'eligible'
+    ) {
+      return null
+    }
+
+    return buildSecTickerDcfDefaults(valuationInputsResult.data)
+  }, [ticker, valuationInputsResult])
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
@@ -399,9 +412,18 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
                 10-K/A annual statements
               </p>
             </div>
-            <span className="rounded-md bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">
-              SEC EDGAR filing data
-            </span>
+            <div className="flex flex-col items-start gap-2 sm:items-end">
+              {companyData && (
+                <WatchlistButton
+                  cik={companyData.cik}
+                  companyName={companyData.companyName}
+                  ticker={ticker}
+                />
+              )}
+              <span className="rounded-md bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">
+                SEC EDGAR filing data
+              </span>
+            </div>
           </div>
           <p className="mt-4 max-w-3xl text-sm text-slate-700">
             This page shows annual income statement, balance sheet, and cash
@@ -611,18 +633,24 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
                     </a>
                     .
                   </p>
-                  <SecDcfPanel
-                    defaults={buildSecTickerDcfDefaults(
-                      valuationInputsResult.data,
-                    )}
-                    kind="dynamic"
-                  />
+                  {dcfDefaults && (
+                    <SecDcfPanel
+                      defaults={dcfDefaults}
+                      key={ticker}
+                      kind="dynamic"
+                      ticker={ticker}
+                    />
+                  )}
                 </div>
               ) : (
                 <DcfUnavailableNotice data={valuationInputsResult.data} />
               ))}
           </div>
         </section>
+
+        <div className="mt-4">
+          <ResearchNotesCard ticker={ticker} />
+        </div>
       </div>
     </main>
   )
