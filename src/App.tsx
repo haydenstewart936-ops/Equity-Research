@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import {
   createBrowserRouter,
   Outlet,
@@ -5,15 +6,24 @@ import {
   useNavigation,
 } from 'react-router'
 import { loadCompanyByTicker } from './data/companyLoader'
-import { CompanyPage } from './pages/CompanyPage'
-import { ComparePage } from './pages/ComparePage'
 import { HomePage } from './pages/HomePage'
-import { SecAaplPage } from './pages/SecAaplPage'
-import { SecTickerPage } from './pages/SecTickerPage'
+
+const CompanyPage = lazy(() =>
+  import('./pages/CompanyPage').then((m) => ({ default: m.CompanyPage })),
+)
+const ComparePage = lazy(() =>
+  import('./pages/ComparePage').then((m) => ({ default: m.ComparePage })),
+)
+const SecAaplPage = lazy(() =>
+  import('./pages/SecAaplPage').then((m) => ({ default: m.SecAaplPage })),
+)
+const SecTickerPage = lazy(() =>
+  import('./pages/SecTickerPage').then((m) => ({ default: m.SecTickerPage })),
+)
 
 function LoadingMessage() {
   return (
-    <p className="p-6 text-slate-700" role="status">
+    <p className="p-6 text-sm text-ink-muted" role="status">
       Loading company data…
     </p>
   )
@@ -32,9 +42,9 @@ function AppLayout() {
 
 function NotFoundPage() {
   return (
-    <main className="min-h-screen bg-slate-50 p-6 text-slate-900">
+    <main className="min-h-screen bg-canvas p-6 text-ink">
       <h1 className="text-3xl font-semibold">Page not found</h1>
-      <p className="mt-2">That page does not exist.</p>
+      <p className="mt-2 text-ink-muted">That page does not exist.</p>
     </main>
   )
 }
@@ -48,11 +58,36 @@ const router = createBrowserRouter([
         path: '/companies/:ticker',
         loader: ({ params }) => loadCompanyByTicker(params.ticker),
         hydrateFallbackElement: <LoadingMessage />,
-        element: <CompanyPage />,
+        element: (
+          <Suspense fallback={<LoadingMessage />}>
+            <CompanyPage />
+          </Suspense>
+        ),
       },
-      { path: '/compare', element: <ComparePage /> },
-      { path: '/sec/AAPL', element: <SecAaplPage /> },
-      { path: '/sec/:ticker', element: <SecTickerPage /> },
+      {
+        path: '/compare',
+        element: (
+          <Suspense fallback={<LoadingMessage />}>
+            <ComparePage />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/sec/AAPL',
+        element: (
+          <Suspense fallback={<LoadingMessage />}>
+            <SecAaplPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/sec/:ticker',
+        element: (
+          <Suspense fallback={<LoadingMessage />}>
+            <SecTickerPage />
+          </Suspense>
+        ),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
