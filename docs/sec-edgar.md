@@ -8,7 +8,7 @@ The fixed `/api/aapl/*` endpoints serve Apple (AAPL, CIK 0000320193) and return 
 | `GET /api/aapl/balance-sheet` | Current and noncurrent assets, liabilities, and shareholders' equity |
 | `GET /api/aapl/cash-flow` | Operating, investing, and financing cash flows |
 
-The `/sec/AAPL` page presents income statement, balance sheet, and cash flow tabs. Its income statement view includes a chart and a key margins and growth section. The reusable `src/lib/secTickerLookup.ts` helper validates ticker input and turns SEC `company_tickers.json` entries into a zero-padded CIK and company title. The lookup helper is not yet wired into the page.
+The `/sec/AAPL` page presents income statement, balance sheet, cash flow, and filings tabs. Its income statement view includes a chart and a key margins and growth section. The reusable `src/lib/secTickerLookup.ts` helper validates ticker input and turns SEC `company_tickers.json` entries into a zero-padded CIK and company title for live company search and the dynamic SEC routes.
 
 Values use the SEC's native USD units. Missing facts remain `null`; they are not filled with zero. Directly reported values include their XBRL tag, filing form, accession number, filing date, and filing URL. For the Apple endpoints, cash flow values include their start and end dates, and balance sheet values are point-in-time values for their period end. A derived balance sheet value has no single XBRL source tag and therefore has a `null` source.
 
@@ -45,6 +45,18 @@ Balance sheet years are selected from the annual income statement period ends, a
 
 The saved MSFT/WMT statements fixture used by parser and route tests is deterministic sample data, not a filing-checked source and not returned by the live endpoints.
 
+## Recent SEC filings and market quotes
+
+| Endpoint | Response |
+| --- | --- |
+| `GET /api/sec/:ticker/filings` | Recent supported SEC filings for one company; accepts optional `form` and `limit` query parameters |
+| `GET /api/sec/recent-filings` | A capped, newest-first filing feed across the featured tickers or an optional ticker list |
+| `GET /api/market/quote?ticker=AAPL` | A Finnhub market quote for one normalized ticker |
+
+The SEC filing feed includes recent 10-K, 10-Q, 8-K, and Form 4 filings (including amendments), with filing dates, report dates, primary-document descriptions, and SEC filing links. `items` is `string[] | null`; it contains the filing item codes when SEC provides them. The submissions endpoint supplies Form 4 filing metadata and a link to the filing, not insider transaction quantities or buy/sell classifications. Those details require parsing the linked Form 4 XML and are not inferred by this feed.
+
+The market quote endpoint is server-side only. It reads `FINNHUB_API_KEY` from the server environment and sends it to Finnhub in the `X-Finnhub-Token` request header; the key is not part of the URL or response. An unset or blank key returns `503` with a configuration message. Finnhub requests have a 10-second timeout, and successful quote responses are cached for 60 seconds in a warm function instance and by Vercel's CDN. Missing or nonpositive current-price data is returned as not found, not as a zero-price quote.
+
 ## Local use
 
 1. Add your SEC-compliant contact string as `SEC_USER_AGENT` in the ignored `.env.local` file. Do not place its value in tracked files or logs.
@@ -76,7 +88,9 @@ That residual is $11,093 million for FY 2025 and $20,278 million for FY 2026. A 
 
 ## Caching and SEC access
 
-Each endpoint uses the same request pattern: Vercel's CDN caches a successful response for one day and can serve stale data while revalidating. A warm function instance caches parsed statements and submissions metadata for six hours and deduplicates concurrent requests. Upstream requests from that instance are spaced by at least one second. A 429 response honors `Retry-After`, fails fast during cooldown, and is not cached. Apple functions request its fixed CIK; dynamic company functions resolve a ticker and then request the corresponding CIK's Company Facts. The valuation-inputs route additionally requests that CIK's SEC submissions metadata.
+SEC statement and valuation-input routes use Vercel's one-day CDN cache. A warm function instance caches parsed Company Facts and submissions metadata for six hours and deduplicates concurrent requests. SEC upstream requests from an instance are spaced by at least one second. A 429 response honors `Retry-After`, fails fast during cooldown, and is not cached. Apple functions request its fixed CIK; dynamic company functions resolve a ticker and then request the corresponding CIK's Company Facts. The valuation-inputs route additionally requests that CIK's SEC submissions metadata.
+
+The SEC filings feed uses a 30-minute Vercel CDN cache with stale-while-revalidate and a six-hour warm-instance cache for SEC submissions. The Finnhub market quote endpoint has a 60-second warm-instance cache and a 60-second Vercel CDN cache with stale-while-revalidate. Its API key is required only on the server and is read from `FINNHUB_API_KEY`.
 
 The in-memory limiter is per function instance. Without shared storage, a hard global rate cap across simultaneous cold instances is not guaranteed. Dynamic company functions make one Company Facts request for the resolved CIK and rely on the CDN cache for normal repeat traffic.
 
