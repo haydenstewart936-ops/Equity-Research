@@ -356,15 +356,15 @@ export function parseRetryAfterHeader(
   return null
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isNonEmptyString(value: unknown): value is string {
+export function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }
 
-function isValidSecSource(source: unknown): source is SecIncomeStatementSource {
+export function isValidSecSource(source: unknown): source is SecIncomeStatementSource {
   if (!isPlainObject(source)) return false
   if (
     !isNonEmptyString(source.tag) ||
@@ -568,20 +568,25 @@ async function readErrorMessage(response: Response): Promise<string | null> {
   }
 }
 
-export interface FetchSecIncomeStatementOptions {
+export interface FetchSecOptions {
   fetchImpl?: typeof fetch
   signal?: AbortSignal
   nowMs?: number
 }
 
-export async function fetchAaplIncomeStatement(
-  options: FetchSecIncomeStatementOptions = {},
-): Promise<SecAaplIncomeStatementResponse> {
+export type FetchSecIncomeStatementOptions = FetchSecOptions
+
+export async function fetchSecJson<T>(
+  endpoint: string,
+  statementLabel: string,
+  isValid: (data: unknown) => data is T,
+  options: FetchSecOptions = {},
+): Promise<T> {
   const fetchImpl = options.fetchImpl ?? fetch
   let response: Response
 
   try {
-    response = await fetchImpl('/api/aapl/income-statement', {
+    response = await fetchImpl(endpoint, {
       headers: { Accept: 'application/json' },
       signal: options.signal,
     })
@@ -612,7 +617,7 @@ export async function fetchAaplIncomeStatement(
     const serverMessage = await readErrorMessage(response)
     throw new SecFetchError(
       serverMessage ??
-        `Unable to load Apple SEC income statement data (HTTP ${response.status}).`,
+        `Unable to load Apple SEC ${statementLabel} data (HTTP ${response.status}).`,
       'http',
       { status: response.status },
     )
@@ -623,19 +628,30 @@ export async function fetchAaplIncomeStatement(
     data = await response.json()
   } catch {
     throw new SecFetchError(
-      'Received an unexpected response from /api/aapl/income-statement instead of SEC filing JSON.',
+      `Received an unexpected response from ${endpoint} instead of SEC filing JSON.`,
       'invalid-response',
       { status: response.status },
     )
   }
 
-  if (!isValidIncomeStatementResponse(data)) {
+  if (!isValid(data)) {
     throw new SecFetchError(
-      'The SEC EDGAR response did not match the expected Apple income statement format.',
+      `The SEC EDGAR response did not match the expected Apple ${statementLabel} format.`,
       'invalid-response',
       { status: response.status },
     )
   }
 
   return data
+}
+
+export async function fetchAaplIncomeStatement(
+  options: FetchSecIncomeStatementOptions = {},
+): Promise<SecAaplIncomeStatementResponse> {
+  return fetchSecJson(
+    '/api/aapl/income-statement',
+    'income statement',
+    isValidIncomeStatementResponse,
+    options,
+  )
 }

@@ -1,15 +1,30 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
+import { SecStatementTable } from '../components/SecStatementTable'
 import {
   fetchAaplIncomeStatement,
   SecFetchError,
+  type SecDisplayUnit,
 } from '../data/secIncomeStatement'
-import type { SecAaplIncomeStatementResponse } from '../types/sec'
+import {
+  fetchAaplBalanceSheet,
+  fetchAaplCashFlow,
+  mapSecBalanceSheet,
+  mapSecCashFlowStatement,
+} from '../data/secStatements'
+import type {
+  SecAaplBalanceSheetResponse,
+  SecAaplCashFlowStatementResponse,
+  SecAaplIncomeStatementResponse,
+} from '../types/sec'
 
-type LoadState =
+type StatementTabId = 'income' | 'balance' | 'cashFlow'
+
+type LoadState<T> =
+  | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'success'; data: SecAaplIncomeStatementResponse }
+  | { status: 'success'; data: T }
   | {
       status: 'rate-limit'
       message: string
@@ -22,11 +37,37 @@ type LoadState =
       httpStatus: number | null
     }
 
-function LoadingSkeleton() {
+const TAB_CONFIG: ReadonlyArray<{
+  id: StatementTabId
+  label: string
+  endpoint: string
+  loadingLabel: string
+}> = [
+  {
+    id: 'income',
+    label: 'Income statement',
+    endpoint: '/api/aapl/income-statement',
+    loadingLabel: 'income statement',
+  },
+  {
+    id: 'balance',
+    label: 'Balance sheet',
+    endpoint: '/api/aapl/balance-sheet',
+    loadingLabel: 'balance sheet',
+  },
+  {
+    id: 'cashFlow',
+    label: 'Cash flow statement',
+    endpoint: '/api/aapl/cash-flow',
+    loadingLabel: 'cash flow statement',
+  },
+]
+
+function LoadingSkeleton({ label }: { label: string }) {
   return (
     <div aria-live="polite" className="space-y-4" role="status">
       <p className="text-sm font-medium text-slate-700">
-        Loading Apple SEC EDGAR income statement data…
+        Loading Apple SEC EDGAR {label} data…
       </p>
       <div className="animate-pulse space-y-3 rounded-lg border border-slate-200 p-4">
         <div className="h-5 w-1/3 rounded bg-slate-200" />
@@ -38,71 +79,241 @@ function LoadingSkeleton() {
   )
 }
 
+function RateLimitNotice({
+  message,
+  retryAfterSeconds,
+  onRetry,
+}: {
+  message: string
+  retryAfterSeconds: number | null
+  onRetry: () => void
+}) {
+  return (
+    <div
+      className="rounded-lg border border-amber-300 bg-amber-50 p-5 text-amber-950"
+      role="alert"
+    >
+      <h2 className="text-lg font-semibold">SEC EDGAR rate limit reached</h2>
+      <p className="mt-2 text-sm">{message}</p>
+      {retryAfterSeconds !== null && (
+        <p className="mt-1 text-sm">
+          Suggested wait time:{' '}
+          <span className="font-semibold">
+            {retryAfterSeconds} {retryAfterSeconds === 1 ? 'second' : 'seconds'}
+          </span>
+          .
+        </p>
+      )}
+      <button
+        className="mt-4 rounded-md bg-amber-900 px-4 py-2 text-sm font-medium text-white hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900"
+        onClick={onRetry}
+        type="button"
+      >
+        Try again
+      </button>
+    </div>
+  )
+}
+
+function ErrorNotice({
+  message,
+  kind,
+  httpStatus,
+  endpoint,
+  onRetry,
+}: {
+  message: string
+  kind: 'http' | 'network' | 'invalid-response'
+  httpStatus: number | null
+  endpoint: string
+  onRetry: () => void
+}) {
+  return (
+    <div
+      className="rounded-lg border border-rose-300 bg-rose-50 p-5 text-rose-950"
+      role="alert"
+    >
+      <h2 className="text-lg font-semibold">Could not load SEC filing data</h2>
+      <p className="mt-2 text-sm">{message}</p>
+      {httpStatus !== null && (
+        <p className="mt-1 text-xs text-rose-800">HTTP status: {httpStatus}</p>
+      )}
+      {kind === 'invalid-response' && (
+        <p className="mt-2 text-xs text-rose-900">
+          Note: <code className="rounded bg-rose-100 px-1 py-0.5">{endpoint}</code>{' '}
+          is a server endpoint and must be running (for example on Vercel or with{' '}
+          <code className="rounded bg-rose-100 px-1 py-0.5">vercel dev</code>).
+        </p>
+      )}
+      <button
+        className="mt-4 rounded-md bg-rose-900 px-4 py-2 text-sm font-medium text-white hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900"
+        onClick={onRetry}
+        type="button"
+      >
+        Try again
+      </button>
+    </div>
+  )
+}
+
+function toFailureState(error: unknown): Exclude<
+  LoadState<never>,
+  { status: 'idle' | 'loading' | 'success' }
+> {
+  if (error instanceof SecFetchError && error.kind === 'rate-limit') {
+    return {
+      status: 'rate-limit',
+      message: error.message,
+      retryAfterSeconds: error.retryAfterSeconds,
+    }
+  }
+
+  if (error instanceof SecFetchError) {
+    return {
+      status: 'error',
+      message: error.message,
+      kind:
+        error.kind === 'network' || error.kind === 'invalid-response'
+          ? error.kind
+          : 'http',
+      httpStatus: error.status,
+    }
+  }
+
+  return {
+    status: 'error',
+    message: 'An unexpected error occurred while loading SEC filing data.',
+    kind: 'http',
+    httpStatus: null,
+  }
+}
+
 export function SecAaplPage() {
-  const [state, setState] = useState<LoadState>({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const [activeTab, setActiveTab] = useState<StatementTabId>('income')
+  const [unit, setUnit] = useState<SecDisplayUnit>('billions')
+  const [incomeState, setIncomeState] = useState<
+    LoadState<SecAaplIncomeStatementResponse>
+  >({ status: 'loading' })
+  const [balanceState, setBalanceState] = useState<
+    LoadState<SecAaplBalanceSheetResponse>
+  >({ status: 'idle' })
+  const [cashFlowState, setCashFlowState] = useState<
+    LoadState<SecAaplCashFlowStatementResponse>
+  >({ status: 'idle' })
+
+  const mountedRef = useRef(true)
+  const inFlightRef = useRef<Set<StatementTabId>>(new Set())
+  const controllersRef = useRef<Partial<Record<StatementTabId, AbortController>>>(
+    {},
+  )
+
+  const loadTab = useCallback(async (tab: StatementTabId) => {
+    if (inFlightRef.current.has(tab)) return
+
+    const controller = new AbortController()
+    controllersRef.current[tab] = controller
+    inFlightRef.current.add(tab)
+
+    try {
+      if (tab === 'income') {
+        setIncomeState({ status: 'loading' })
+        const data = await fetchAaplIncomeStatement({ signal: controller.signal })
+        if (mountedRef.current) setIncomeState({ status: 'success', data })
+      } else if (tab === 'balance') {
+        setBalanceState({ status: 'loading' })
+        const data = await fetchAaplBalanceSheet({ signal: controller.signal })
+        if (mountedRef.current) setBalanceState({ status: 'success', data })
+      } else {
+        setCashFlowState({ status: 'loading' })
+        const data = await fetchAaplCashFlow({ signal: controller.signal })
+        if (mountedRef.current) setCashFlowState({ status: 'success', data })
+      }
+    } catch (error) {
+      if (
+        !mountedRef.current ||
+        (error instanceof DOMException && error.name === 'AbortError')
+      ) {
+        return
+      }
+
+      const failure = toFailureState(error)
+      if (tab === 'income') setIncomeState(failure)
+      else if (tab === 'balance') setBalanceState(failure)
+      else setCashFlowState(failure)
+    } finally {
+      inFlightRef.current.delete(tab)
+      if (controllersRef.current[tab] === controller) {
+        delete controllersRef.current[tab]
+      }
+    }
+  }, [])
 
   useEffect(() => {
+    mountedRef.current = true
+    const inFlight = inFlightRef.current
+    const controllers = controllersRef.current
     const controller = new AbortController()
-    let active = true
+    controllers.income = controller
+    inFlight.add('income')
 
-    async function load() {
-      setState({ status: 'loading' })
-
+    async function loadInitialIncome() {
       try {
-        const data = await fetchAaplIncomeStatement({
-          signal: controller.signal,
-        })
-        if (active) setState({ status: 'success', data })
+        const data = await fetchAaplIncomeStatement({ signal: controller.signal })
+        if (mountedRef.current) setIncomeState({ status: 'success', data })
       } catch (error) {
         if (
-          !active ||
+          !mountedRef.current ||
           (error instanceof DOMException && error.name === 'AbortError')
         ) {
           return
         }
-
-        if (error instanceof SecFetchError && error.kind === 'rate-limit') {
-          setState({
-            status: 'rate-limit',
-            message: error.message,
-            retryAfterSeconds: error.retryAfterSeconds,
-          })
-          return
+        setIncomeState(toFailureState(error))
+      } finally {
+        inFlight.delete('income')
+        if (controllers.income === controller) {
+          delete controllers.income
         }
-
-        if (error instanceof SecFetchError) {
-          setState({
-            status: 'error',
-            message: error.message,
-            kind:
-              error.kind === 'network' || error.kind === 'invalid-response'
-                ? error.kind
-                : 'http',
-            httpStatus: error.status,
-          })
-          return
-        }
-
-        setState({
-          status: 'error',
-          message: 'An unexpected error occurred while loading SEC filing data.',
-          kind: 'http',
-          httpStatus: null,
-        })
       }
     }
 
-    void load()
+    void loadInitialIncome()
 
     return () => {
-      active = false
-      controller.abort()
+      mountedRef.current = false
+      for (const activeController of Object.values(controllers)) {
+        activeController?.abort()
+      }
+      inFlight.clear()
     }
-  }, [attempt])
+  }, [])
+
+  function handleSelectTab(tab: StatementTabId) {
+    setActiveTab(tab)
+    if (tab === 'balance' && balanceState.status === 'idle') {
+      void loadTab('balance')
+    } else if (tab === 'cashFlow' && cashFlowState.status === 'idle') {
+      void loadTab('cashFlow')
+    }
+  }
 
   const companyName =
-    state.status === 'success' ? state.data.companyName : 'Apple Inc.'
+    incomeState.status === 'success'
+      ? incomeState.data.companyName
+      : balanceState.status === 'success'
+        ? balanceState.data.companyName
+        : cashFlowState.status === 'success'
+          ? cashFlowState.data.companyName
+          : 'Apple Inc.'
+
+  const activeConfig =
+    TAB_CONFIG.find((tab) => tab.id === activeTab) ?? TAB_CONFIG[0]
+
+  const activeState =
+    activeTab === 'income'
+      ? incomeState
+      : activeTab === 'balance'
+        ? balanceState
+        : cashFlowState
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-8 text-slate-900 sm:py-12">
@@ -126,82 +337,95 @@ export function SecAaplPage() {
             </span>
           </div>
           <p className="mt-4 max-w-3xl text-sm text-slate-700">
-            This page shows real historical income statement figures retrieved from
+            This page shows real historical financial statements retrieved from
             the U.S. SEC EDGAR Company Facts API through{' '}
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
-              /api/aapl/income-statement
+              {activeConfig.endpoint}
             </code>
-            . It is separate from the fictional sample companies used in the rest
-            of the app.
+            . Each tab loads on first click and stays cached while you switch
+            between statements. It is separate from the fictional sample companies
+            used in the rest of the app.
           </p>
         </section>
 
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-          {state.status === 'loading' && <LoadingSkeleton />}
+          <div
+            aria-label="Apple SEC EDGAR financial statements"
+            className="mb-6 flex flex-wrap gap-2 border-b border-slate-200"
+            role="tablist"
+          >
+            {TAB_CONFIG.map((tab) => {
+              const isSelected = tab.id === activeTab
+              return (
+                <button
+                  aria-controls={`sec-panel-${tab.id}`}
+                  aria-selected={isSelected}
+                  className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                    isSelected
+                      ? 'border-emerald-700 text-emerald-900'
+                      : 'border-transparent text-slate-600 hover:text-slate-900'
+                  }`}
+                  id={`sec-tab-${tab.id}`}
+                  key={tab.id}
+                  onClick={() => handleSelectTab(tab.id)}
+                  role="tab"
+                  type="button"
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
 
-          {state.status === 'rate-limit' && (
-            <div
-              className="rounded-lg border border-amber-300 bg-amber-50 p-5 text-amber-950"
-              role="alert"
-            >
-              <h2 className="text-lg font-semibold">
-                SEC EDGAR rate limit reached
-              </h2>
-              <p className="mt-2 text-sm">{state.message}</p>
-              {state.retryAfterSeconds !== null && (
-                <p className="mt-1 text-sm">
-                  Suggested wait time:{' '}
-                  <span className="font-semibold">
-                    {state.retryAfterSeconds}{' '}
-                    {state.retryAfterSeconds === 1 ? 'second' : 'seconds'}
-                  </span>
-                  .
-                </p>
-              )}
-              <button
-                className="mt-4 rounded-md bg-amber-900 px-4 py-2 text-sm font-medium text-white hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900"
-                onClick={() => setAttempt((current) => current + 1)}
-                type="button"
-              >
-                Try again
-              </button>
-            </div>
-          )}
+          <div
+            aria-labelledby={`sec-tab-${activeTab}`}
+            id={`sec-panel-${activeTab}`}
+            role="tabpanel"
+            tabIndex={0}
+          >
+            {(activeState.status === 'idle' ||
+              activeState.status === 'loading') && (
+              <LoadingSkeleton label={activeConfig.loadingLabel} />
+            )}
 
-          {state.status === 'error' && (
-            <div
-              className="rounded-lg border border-rose-300 bg-rose-50 p-5 text-rose-950"
-              role="alert"
-            >
-              <h2 className="text-lg font-semibold">
-                Could not load SEC filing data
-              </h2>
-              <p className="mt-2 text-sm">{state.message}</p>
-              {state.httpStatus !== null && (
-                <p className="mt-1 text-xs text-rose-800">
-                  HTTP status: {state.httpStatus}
-                </p>
-              )}
-              {state.kind === 'invalid-response' && (
-                <p className="mt-2 text-xs text-rose-900">
-                  Note: <code className="rounded bg-rose-100 px-1 py-0.5">/api/aapl/income-statement</code>{' '}
-                  is a server endpoint and must be running (for example on Vercel
-                  or with <code className="rounded bg-rose-100 px-1 py-0.5">vercel dev</code>).
-                </p>
-              )}
-              <button
-                className="mt-4 rounded-md bg-rose-900 px-4 py-2 text-sm font-medium text-white hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900"
-                onClick={() => setAttempt((current) => current + 1)}
-                type="button"
-              >
-                Try again
-              </button>
-            </div>
-          )}
+            {activeState.status === 'rate-limit' && (
+              <RateLimitNotice
+                message={activeState.message}
+                onRetry={() => void loadTab(activeTab)}
+                retryAfterSeconds={activeState.retryAfterSeconds}
+              />
+            )}
 
-          {state.status === 'success' && (
-            <SecIncomeStatementTable data={state.data} />
-          )}
+            {activeState.status === 'error' && (
+              <ErrorNotice
+                endpoint={activeConfig.endpoint}
+                httpStatus={activeState.httpStatus}
+                kind={activeState.kind}
+                message={activeState.message}
+                onRetry={() => void loadTab(activeTab)}
+              />
+            )}
+
+            {activeTab === 'income' && incomeState.status === 'success' && (
+              <SecIncomeStatementTable data={incomeState.data} />
+            )}
+
+            {activeTab === 'balance' && balanceState.status === 'success' && (
+              <SecStatementTable
+                onUnitChange={setUnit}
+                statement={mapSecBalanceSheet(balanceState.data, unit)}
+                unit={unit}
+              />
+            )}
+
+            {activeTab === 'cashFlow' && cashFlowState.status === 'success' && (
+              <SecStatementTable
+                onUnitChange={setUnit}
+                statement={mapSecCashFlowStatement(cashFlowState.data, unit)}
+                unit={unit}
+              />
+            )}
+          </div>
         </section>
       </div>
     </main>
