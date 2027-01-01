@@ -81,7 +81,18 @@ export function HomePage() {
 
         {results.length > 0 && (
           <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-semibold">Fictional sample companies</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xl font-semibold">Fictional sample companies</h2>
+              <Link
+                className="inline-flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+                to="/compare"
+              >
+                Compare sample companies
+                <span className="rounded-full bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                  Sample data
+                </span>
+              </Link>
+            </div>
             <p className="mt-2 text-slate-600">
               Open a fictional company profile and its five years of sample statements.
             </p>

@@ -6,6 +6,7 @@ import {
 } from 'react-router'
 import { loadCompanyByTicker } from './data/companyLoader'
 import { CompanyPage } from './pages/CompanyPage'
+import { ComparePage } from './pages/ComparePage'
 import { HomePage } from './pages/HomePage'
 import { SecAaplPage } from './pages/SecAaplPage'
 
@@ -48,6 +49,7 @@ const router = createBrowserRouter([
         hydrateFallbackElement: <LoadingMessage />,
         element: <CompanyPage />,
       },
+      { path: '/compare', element: <ComparePage /> },
       { path: '/sec/AAPL', element: <SecAaplPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
