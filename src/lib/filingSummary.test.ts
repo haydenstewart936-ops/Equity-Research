@@ -1,0 +1,222 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  createCachedFilingSummaryClient,
+  extractFilingText,
+  GEMINI_GENERATE_CONTENT_URL,
+  isAllowedSecFilingUrl,
+} from './filingSummary.js'
+
+const filingUrl =
+  'https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm'
+const secHtml =
+  '<html><head><style>.hidden{display:none}</style><script>secret()</script></head><body><p>Revenue&nbsp;was $12 billion.</p></body></html>'
+const geminiJson = {
+  candidates: [
+    {
+      content: {
+        parts: [
+          {
+            text: JSON.stringify({
+              summary: 'Revenue was $12 billion.',
+              keyPoints: ['Revenue: $12 billion.'],
+            }),
+          },
+        ],
+      },
+    },
+  ],
+}
+
+describe('isAllowedSecFilingUrl', () => {
+  it('accepts HTTPS SEC archive filing URLs', () => {
+    expect(isAllowedSecFilingUrl(filingUrl)).toBe(true)
+    expect(
+      isAllowedSecFilingUrl(
+        'https://sec.gov/Archives/edgar/data/320193/document.htm',
+      ),
+    ).toBe(true)
+  })
+
+  it.each([
+    ['non-SEC host', 'https://example.com/Archives/edgar/data/1/file.htm'],
+    ['HTTP', 'http://www.sec.gov/Archives/edgar/data/1/file.htm'],
+    ['raw traversal', 'https://www.sec.gov/Archives/edgar/data/1/../file.htm'],
+    [
+      'encoded traversal',
+      'https://www.sec.gov/Archives/edgar/data/1/%2e%2e/file.htm',
+    ],
+    ['bad path', 'https://www.sec.gov/Archives/edgar/1/file.htm'],
+    [
+      'credentials',
+      'https://user:password@www.sec.gov/Archives/edgar/data/1/file.htm',
+    ],
+    ['explicit port', 'https://www.sec.gov:443/Archives/edgar/data/1/file.htm'],
+  ])('rejects %s', (_reason, url) => {
+    expect(isAllowedSecFilingUrl(url)).toBe(false)
+  })
+})
+
+describe('extractFilingText', () => {
+  it('strips scripts, styles, and HTML tags and collapses whitespace', () => {
+    const extracted = extractFilingText(secHtml)
+
+    expect(extracted.text).toBe('Revenue was $12 billion.')
+    expect(extracted.text).not.toContain('secret()')
+    expect(extracted.truncated).toBe(false)
+  })
+
+  it('caps extracted text and reports truncation', () => {
+    expect(extractFilingText('<p>abcdefghijk</p>', 6)).toEqual({
+      text: 'abcdef',
+      truncated: true,
+    })
+    expect(extractFilingText('<p>short</p>', 20, true).truncated).toBe(true)
+  })
+})
+
+describe('createCachedFilingSummaryClient', () => {
+  it('fetches SEC text and Gemini JSON with private credentials, then caches and coalesces', async () => {
+    let now = 1_767_225_600_000
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      if (String(input) === filingUrl) return new Response(secHtml)
+      return Response.json(geminiJson)
+    })
+    const load = createCachedFilingSummaryClient({
+      fetchImpl,
+      now: () => now,
+    })
+    const request = { filingUrl, ticker: 'AAPL', form: '10-K' }
+    const [first, concurrent] = await Promise.all([
+      load('Research contact@example.com', 'private-gemini-key', request),
+      load('Research contact@example.com', 'private-gemini-key', request),
+    ])
+
+    expect(first).toEqual(concurrent)
+    expect(first).toMatchObject({
+      filingUrl,
+      summary: 'Revenue was $12 billion.',
+      keyPoints: ['Revenue: $12 billion.'],
+      model: 'gemini-2.5-flash',
+      source: 'gemini',
+      truncated: false,
+      generatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      1,
+      filingUrl,
+      expect.objectContaining({
+        headers: {
+          Accept: 'text/html,application/xhtml+xml,text/plain',
+          'User-Agent': 'Research contact@example.com',
+        },
+        redirect: 'error',
+        signal: expect.any(AbortSignal),
+      }),
+    )
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      2,
+      GEMINI_GENERATE_CONTENT_URL,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'x-goog-api-key': 'private-gemini-key',
+        }),
+        signal: expect.any(AbortSignal),
+      }),
+    )
+    expect(fetchImpl.mock.calls.map(([url]) => String(url))).not.toContain(
+      'private-gemini-key',
+    )
+
+    await load('Research contact@example.com', 'private-gemini-key', request)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+
+    now += 6 * 60 * 60 * 1000
+    await load('Research contact@example.com', 'private-gemini-key', request)
+    expect(fetchImpl).toHaveBeenCalledTimes(4)
+  })
+
+  it('sets truncated when downloaded or extracted filing text is capped', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      if (String(input) === filingUrl) {
+        return new Response('<p>0123456789abcdefghij</p>')
+      }
+      return Response.json(geminiJson)
+    })
+    const load = createCachedFilingSummaryClient({
+      fetchImpl,
+      maxTextChars: 10,
+    })
+
+    const result = await load('contact@example.com', 'private-key', {
+      filingUrl,
+    })
+
+    expect(result.truncated).toBe(true)
+    const geminiRequest = fetchImpl.mock.calls[1][1]
+    expect(String(geminiRequest?.body)).toContain('0123456789')
+    expect(String(geminiRequest?.body)).not.toContain('abcdefghij')
+
+    const downloadCappedFetch = vi.fn<typeof fetch>(async (input) => {
+      if (String(input) === filingUrl) {
+        return new Response('0123456789abcdefghij')
+      }
+      return Response.json(geminiJson)
+    })
+    const downloadCappedLoad = createCachedFilingSummaryClient({
+      fetchImpl: downloadCappedFetch,
+      maxDownloadBytes: 10,
+    })
+    const downloadCappedResult = await downloadCappedLoad(
+      'contact@example.com',
+      'private-key',
+      { filingUrl },
+    )
+
+    expect(downloadCappedResult.truncated).toBe(true)
+    expect(String(downloadCappedFetch.mock.calls[1][1]?.body)).toContain(
+      '0123456789',
+    )
+    expect(String(downloadCappedFetch.mock.calls[1][1]?.body)).not.toContain(
+      'abcdefghij',
+    )
+  })
+
+  it('reports provider rate limits with Retry-After', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null, {
+        status: 429,
+        headers: { 'Retry-After': '13' },
+      }),
+    )
+    const load = createCachedFilingSummaryClient({ fetchImpl })
+
+    await expect(
+      load('contact@example.com', 'private-key', { filingUrl }),
+    ).rejects.toMatchObject({
+      name: 'FilingSummaryRateLimitError',
+      retryAfterSeconds: 13,
+    })
+    expect(fetchImpl).toHaveBeenCalledOnce()
+  })
+
+  it('sanitizes network failures and malformed Gemini JSON', async () => {
+    const secret = 'never-echo-this-key'
+    const networkFailure = createCachedFilingSummaryClient({
+      fetchImpl: vi.fn<typeof fetch>().mockRejectedValue(new Error(secret)),
+    })
+    const malformedGemini = createCachedFilingSummaryClient({
+      fetchImpl: vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(secHtml))
+        .mockResolvedValueOnce(new Response('{bad json')),
+    })
+
+    await expect(
+      networkFailure('contact@example.com', secret, { filingUrl }),
+    ).rejects.toThrow('SEC filing request failed.')
+    await expect(
+      malformedGemini('contact@example.com', secret, { filingUrl }),
+    ).rejects.toThrow('Gemini returned invalid response JSON.')
+  })
+})
