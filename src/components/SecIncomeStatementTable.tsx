@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { SecIncomeStatementChart } from './SecIncomeStatementChart'
 import {
   calculateSecMarginsAndGrowth,
@@ -11,10 +10,15 @@ import type { SecAaplIncomeStatementResponse } from '../types/sec'
 
 interface SecIncomeStatementTableProps {
   data: SecAaplIncomeStatementResponse
+  unit: SecDisplayUnit
+  onUnitChange: (unit: SecDisplayUnit) => void
 }
 
-export function SecIncomeStatementTable({ data }: SecIncomeStatementTableProps) {
-  const [unit, setUnit] = useState<SecDisplayUnit>('billions')
+export function SecIncomeStatementTable({
+  data,
+  unit,
+  onUnitChange,
+}: SecIncomeStatementTableProps) {
   const mapped = mapSecIncomeStatement(data, unit)
   // Can be unified with src/lib/financialRatios.ts once all 3 SEC statements exist.
   const ratioRows = calculateSecMarginsAndGrowth(data)
@@ -57,7 +61,7 @@ export function SecIncomeStatementTable({ data }: SecIncomeStatementTableProps) 
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
-              onClick={() => setUnit('billions')}
+              onClick={() => onUnitChange('billions')}
               type="button"
             >
               USD billions
@@ -69,7 +73,7 @@ export function SecIncomeStatementTable({ data }: SecIncomeStatementTableProps) 
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
-              onClick={() => setUnit('millions')}
+              onClick={() => onUnitChange('millions')}
               type="button"
             >
               USD millions

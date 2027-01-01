@@ -407,7 +407,11 @@ export function SecAaplPage() {
             )}
 
             {activeTab === 'income' && incomeState.status === 'success' && (
-              <SecIncomeStatementTable data={incomeState.data} />
+              <SecIncomeStatementTable
+                data={incomeState.data}
+                onUnitChange={setUnit}
+                unit={unit}
+              />
             )}
 
             {activeTab === 'balance' && balanceState.status === 'success' && (

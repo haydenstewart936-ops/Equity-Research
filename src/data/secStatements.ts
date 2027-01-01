@@ -57,6 +57,26 @@ export interface SecStatementSection {
   rows: SecStatementDisplayRow[]
 }
 
+export interface SecSnapshotCell {
+  fiscalYear: number
+  periodEnd: string
+  value: number | null
+  formattedValue: string
+}
+
+export interface SecSnapshotRow {
+  id: string
+  label: string
+  description: string
+  cells: SecSnapshotCell[]
+}
+
+export interface SecStatementSnapshot {
+  title: string
+  subtitle: string
+  rows: SecSnapshotRow[]
+}
+
 export interface MappedSecStatement {
   title: string
   subtitle: string
@@ -67,6 +87,7 @@ export interface MappedSecStatement {
     periodEndLabel: string
   }>
   sections: SecStatementSection[]
+  snapshot?: SecStatementSnapshot
   filings: SecFilingLink[]
 }
 
@@ -443,13 +464,194 @@ function recordFiling(
   })
 }
 
+const multipleFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+function formatSecMultiple(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return 'Unavailable'
+  }
+
+  const formattedNumber = multipleFormatter.format(Math.abs(value))
+  const numericDisplay = Number(formattedNumber.replaceAll(',', ''))
+  const isNegative = value < 0 && numericDisplay > 0
+
+  return isNegative ? `-${formattedNumber}x` : `${formattedNumber}x`
+}
+
+function sumOrNull(
+  values: ReadonlyArray<number | null | undefined>,
+): number | null {
+  let total = 0
+  for (const value of values) {
+    if (value === null || value === undefined || !Number.isFinite(value)) {
+      return null
+    }
+    total += value
+  }
+  return total
+}
+
+function sortRecentYears<T extends { periodEnd: string }>(years: T[]): T[] {
+  return [...years]
+    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
+    .slice(-5)
+}
+
+// These snapshot metrics can be unified into src/lib/ + docs/formulas.md
+// later once Apple's schema locks.
+export function calculateSecBalanceSheetSnapshot(
+  response: SecAaplBalanceSheetResponse,
+  unit: SecDisplayUnit = 'billions',
+): SecStatementSnapshot {
+  const sortedYears = sortRecentYears(response.years)
+
+  const currentRatioCells: SecSnapshotCell[] = sortedYears.map((year) => {
+    const currentAssets = year.totalCurrentAssets.value
+    const currentLiabilities = year.totalCurrentLiabilities.value
+
+    if (
+      currentAssets === null ||
+      currentLiabilities === null ||
+      !Number.isFinite(currentAssets) ||
+      !Number.isFinite(currentLiabilities)
+    ) {
+      return {
+        fiscalYear: year.fiscalYear,
+        periodEnd: year.periodEnd,
+        value: null,
+        formattedValue: 'Unavailable',
+      }
+    }
+
+    if (currentLiabilities <= 0) {
+      return {
+        fiscalYear: year.fiscalYear,
+        periodEnd: year.periodEnd,
+        value: null,
+        formattedValue: 'Not meaningful',
+      }
+    }
+
+    const ratio = currentAssets / currentLiabilities
+    return {
+      fiscalYear: year.fiscalYear,
+      periodEnd: year.periodEnd,
+      value: ratio,
+      formattedValue: formatSecMultiple(ratio),
+    }
+  })
+
+  const totalDebtCells: SecSnapshotCell[] = sortedYears.map((year) => {
+    const totalDebt = sumOrNull([
+      year.commercialPaper.value,
+      year.currentTermDebt.value,
+      year.noncurrentTermDebt.value,
+    ])
+    return {
+      fiscalYear: year.fiscalYear,
+      periodEnd: year.periodEnd,
+      value: totalDebt,
+      formattedValue: formatSecUsd(totalDebt, unit),
+    }
+  })
+
+  const netCashCells: SecSnapshotCell[] = sortedYears.map((year, index) => {
+    const totalDebt = totalDebtCells[index].value
+    const cashAndSecurities = sumOrNull([
+      year.cashAndCashEquivalents.value,
+      year.currentMarketableSecurities.value,
+      year.noncurrentMarketableSecurities.value,
+    ])
+
+    if (cashAndSecurities === null || totalDebt === null) {
+      return {
+        fiscalYear: year.fiscalYear,
+        periodEnd: year.periodEnd,
+        value: null,
+        formattedValue: 'Unavailable',
+      }
+    }
+
+    const netCash = cashAndSecurities - totalDebt
+    return {
+      fiscalYear: year.fiscalYear,
+      periodEnd: year.periodEnd,
+      value: netCash,
+      formattedValue: formatSecUsd(netCash, unit),
+    }
+  })
+
+  return {
+    title: 'Balance sheet snapshot',
+    subtitle:
+      'Key liquidity and debt metrics. Missing inputs show Unavailable, and zero or negative denominators show Not meaningful.',
+    rows: [
+      {
+        id: 'currentRatio',
+        label: 'Current ratio',
+        description: 'Total current assets divided by total current liabilities.',
+        cells: currentRatioCells,
+      },
+      {
+        id: 'totalDebt',
+        label: `Total debt (USD ${unit})`,
+        description:
+          'Commercial paper plus current and noncurrent term debt.',
+        cells: totalDebtCells,
+      },
+      {
+        id: 'netCashOrDebt',
+        label: `Net cash / (net debt) (USD ${unit})`,
+        description:
+          'Cash plus current and noncurrent marketable securities minus total debt.',
+        cells: netCashCells,
+      },
+    ],
+  }
+}
+
+export function calculateSecCashFlowSnapshot(
+  response: SecAaplCashFlowStatementResponse,
+  unit: SecDisplayUnit = 'billions',
+): SecStatementSnapshot {
+  const sortedYears = sortRecentYears(response.years)
+
+  return {
+    title: 'Cash flow snapshot',
+    subtitle:
+      'Free cash flow uses operating cash flow plus capital expenditures (already reported as a negative outflow).',
+    rows: [
+      {
+        id: 'freeCashFlow',
+        label: `Free cash flow (USD ${unit})`,
+        description:
+          'Operating cash flow + property, plant, and equipment purchases (negative outflow).',
+        cells: sortedYears.map((year) => {
+          // Do not subtract: propertyPlantAndEquipmentPurchases is already negative.
+          const freeCashFlow = sumOrNull([
+            year.netCashFromOperatingActivities.value,
+            year.propertyPlantAndEquipmentPurchases.value,
+          ])
+          return {
+            fiscalYear: year.fiscalYear,
+            periodEnd: year.periodEnd,
+            value: freeCashFlow,
+            formattedValue: formatSecUsd(freeCashFlow, unit),
+          }
+        }),
+      },
+    ],
+  }
+}
+
 export function mapSecBalanceSheet(
   response: SecAaplBalanceSheetResponse,
   unit: SecDisplayUnit = 'billions',
 ): MappedSecStatement {
-  const sortedYears = [...response.years]
-    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
-    .slice(-5)
+  const sortedYears = sortRecentYears(response.years)
 
   const fiscalYears = sortedYears.map((year) => ({
     fiscalYear: year.fiscalYear,
@@ -507,6 +709,7 @@ export function mapSecBalanceSheet(
       "Point-in-time snapshot of assets, liabilities, and shareholders' equity from SEC Form 10-K filings.",
     fiscalYears,
     sections,
+    snapshot: calculateSecBalanceSheetSnapshot(response, unit),
     filings: [...filingsByKey.values()].sort(
       (left, right) =>
         right.fiscalYear - left.fiscalYear ||
@@ -521,9 +724,7 @@ export function mapSecCashFlowStatement(
   response: SecAaplCashFlowStatementResponse,
   unit: SecDisplayUnit = 'billions',
 ): MappedSecStatement {
-  const sortedYears = [...response.years]
-    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
-    .slice(-5)
+  const sortedYears = sortRecentYears(response.years)
 
   const fiscalYears = sortedYears.map((year) => ({
     fiscalYear: year.fiscalYear,
@@ -587,6 +788,7 @@ export function mapSecCashFlowStatement(
       'Operating, investing, and financing cash flows from SEC Form 10-K filings. Cash outflows are shown in parentheses.',
     fiscalYears,
     sections,
+    snapshot: calculateSecCashFlowSnapshot(response, unit),
     filings: [...filingsByKey.values()].sort(
       (left, right) =>
         right.fiscalYear - left.fiscalYear ||
