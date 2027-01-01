@@ -147,6 +147,10 @@ const CASH_FLOW_METRICS: Record<CashFlowMetric, CashFlowMetricSpec> = {
     tags: ['NetCashProvidedByUsedInInvestingActivities'],
     multiplier: 1,
   },
+  taxWithholdingPaymentsForEquityAwards: {
+    tags: ['PaymentsRelatedToTaxWithholdingForShareBasedCompensation'],
+    multiplier: -1,
+  },
   dividendsPaid: { tags: ['PaymentsOfDividends'], multiplier: -1 },
   shareRepurchases: {
     tags: ['PaymentsForRepurchaseOfCommonStock'],
@@ -240,9 +244,9 @@ function latestFiledCandidate(
     .filter((candidate) => candidate.fact.end === periodEnd)
     .sort(
       (left, right) =>
+        left.tagOrder - right.tagOrder ||
         right.fact.filed.localeCompare(left.fact.filed) ||
-        right.fact.accn.localeCompare(left.fact.accn) ||
-        left.tagOrder - right.tagOrder,
+        right.fact.accn.localeCompare(left.fact.accn),
     )[0]
 }
 
@@ -308,7 +312,8 @@ function cashFlowValueForPeriod(
     },
   }
 
-  return { value: candidate.fact.val * multiplier, unit: 'USD', source }
+  const value = candidate.fact.val * multiplier
+  return { value: value === 0 ? 0 : value, unit: 'USD', source }
 }
 
 export interface SecAaplCompanyStatements {
@@ -541,6 +546,11 @@ export function parseAaplCompanyStatements(
       netCashFromInvestingActivities: cashFlowValueForPeriod(
         cashFlowCandidates.netCashFromInvestingActivities,
         CASH_FLOW_METRICS.netCashFromInvestingActivities.multiplier,
+        periodEnd,
+      ),
+      taxWithholdingPaymentsForEquityAwards: cashFlowValueForPeriod(
+        cashFlowCandidates.taxWithholdingPaymentsForEquityAwards,
+        CASH_FLOW_METRICS.taxWithholdingPaymentsForEquityAwards.multiplier,
         periodEnd,
       ),
       dividendsPaid: cashFlowValueForPeriod(

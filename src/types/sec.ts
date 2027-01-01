@@ -122,6 +122,7 @@ export interface SecAnnualCashFlowStatement {
   propertyPlantAndEquipmentPurchases: SecCashFlowStatementValue
   otherInvestingActivities: SecCashFlowStatementValue
   netCashFromInvestingActivities: SecCashFlowStatementValue
+  taxWithholdingPaymentsForEquityAwards: SecCashFlowStatementValue
   dividendsPaid: SecCashFlowStatementValue
   shareRepurchases: SecCashFlowStatementValue
   proceedsFromLongTermDebt: SecCashFlowStatementValue

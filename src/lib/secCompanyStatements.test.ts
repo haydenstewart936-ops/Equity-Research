@@ -34,6 +34,10 @@ describe('parseAaplCompanyStatements', () => {
       marketableSecuritiesPurchases: { value: -54_945_000_000, unit: 'USD' },
       accountsReceivableChange: { value: -3_994_000_000, unit: 'USD' },
       netCashFromInvestingActivities: { value: -17_280_000_000, unit: 'USD' },
+      taxWithholdingPaymentsForEquityAwards: {
+        value: -6_793_000_000,
+        unit: 'USD',
+      },
       netCashFromFinancingActivities: { value: -127_446_000_000, unit: 'USD' },
       netChangeInCash: { value: 371_000_000, unit: 'USD' },
     })
@@ -179,6 +183,139 @@ describe('parseAaplCompanyStatements', () => {
       unit: null,
       source: null,
     })
+  })
+
+  it('reconciles balance sheet and cash flow subtotals to exact $0 diff across FY 2022–FY 2026', () => {
+    const actual = parseAaplCompanyStatements(snapshot)
+    const sum = (values: Array<number | null>): number =>
+      values.reduce<number>((total, value) => total + (value ?? 0), 0)
+
+    expect(actual.balanceSheet.years.map((y) => y.fiscalYear)).toEqual([
+      2022, 2023, 2024, 2025, 2026,
+    ])
+    expect(actual.cashFlowStatement.years.map((y) => y.fiscalYear)).toEqual([
+      2022, 2023, 2024, 2025, 2026,
+    ])
+
+    const expectedTaxWithholding: Record<number, number> = {
+      2022: -6_223_000_000,
+      2023: -5_431_000_000,
+      2024: -5_441_000_000,
+      2025: -5_960_000_000,
+      2026: -6_793_000_000,
+    }
+
+    for (const bs of actual.balanceSheet.years) {
+      const currentAssets = sum([
+        bs.cashAndCashEquivalents.value,
+        bs.currentMarketableSecurities.value,
+        bs.accountsReceivable.value,
+        bs.vendorNontradeReceivables.value,
+        bs.inventory.value,
+        bs.otherCurrentAssets.value,
+      ])
+      const currentLiabilities = sum([
+        bs.accountsPayable.value,
+        bs.otherCurrentLiabilities.value,
+        bs.deferredRevenue.value,
+        bs.commercialPaper.value,
+        bs.currentTermDebt.value,
+      ])
+      const noncurrentLiabilities = sum([
+        bs.noncurrentTermDebt.value,
+        bs.otherNoncurrentLiabilities.value,
+      ])
+      const equity = sum([
+        bs.commonStockAndAdditionalPaidInCapital.value,
+        bs.retainedEarnings.value,
+        bs.accumulatedOtherComprehensiveIncomeLoss.value,
+      ])
+
+      expect(currentAssets).toBe(bs.totalCurrentAssets.value)
+      expect(bs.totalCurrentAssets.value! + bs.totalNoncurrentAssets.value!).toBe(
+        bs.totalAssets.value,
+      )
+      expect(currentLiabilities).toBe(bs.totalCurrentLiabilities.value)
+      expect(noncurrentLiabilities).toBe(bs.totalNoncurrentLiabilities.value)
+      expect(
+        bs.totalCurrentLiabilities.value! + bs.totalNoncurrentLiabilities.value!,
+      ).toBe(bs.totalLiabilities.value)
+      expect(equity).toBe(bs.totalShareholdersEquity.value)
+      expect(bs.totalLiabilities.value! + bs.totalShareholdersEquity.value!).toBe(
+        bs.totalLiabilitiesAndStockholdersEquity.value,
+      )
+      expect(bs.totalAssets.value).toBe(
+        bs.totalLiabilitiesAndStockholdersEquity.value,
+      )
+    }
+
+    for (const cf of actual.cashFlowStatement.years) {
+      expect(cf.taxWithholdingPaymentsForEquityAwards.value).toBe(
+        expectedTaxWithholding[cf.fiscalYear],
+      )
+
+      const operatingCashFlow = sum([
+        cf.netIncome.value,
+        cf.depreciationAndAmortization.value,
+        cf.shareBasedCompensation.value,
+        cf.otherNoncashAdjustments.value,
+        cf.accountsReceivableChange.value,
+        cf.vendorNontradeReceivablesChange.value,
+        cf.inventoryChange.value,
+        cf.otherOperatingAssetsChange.value,
+        cf.accountsPayableChange.value,
+        cf.otherOperatingLiabilitiesChange.value,
+      ])
+      const investingCashFlow = sum([
+        cf.marketableSecuritiesPurchases.value,
+        cf.marketableSecuritiesMaturities.value,
+        cf.marketableSecuritiesSales.value,
+        cf.propertyPlantAndEquipmentPurchases.value,
+        cf.otherInvestingActivities.value,
+      ])
+      const financingCashFlow = sum([
+        cf.taxWithholdingPaymentsForEquityAwards.value,
+        cf.dividendsPaid.value,
+        cf.shareRepurchases.value,
+        cf.proceedsFromLongTermDebt.value,
+        cf.repaymentsOfLongTermDebt.value,
+        cf.shortTermDebtNetChangeMoreThanThreeMonths.value,
+        cf.shortTermDebtNetChangeThreeMonthsOrLess.value,
+        cf.otherFinancingActivities.value,
+      ])
+
+      expect(operatingCashFlow).toBe(cf.netCashFromOperatingActivities.value)
+      expect(investingCashFlow).toBe(cf.netCashFromInvestingActivities.value)
+      expect(financingCashFlow).toBe(cf.netCashFromFinancingActivities.value)
+      expect(
+        cf.netCashFromOperatingActivities.value! +
+          cf.netCashFromInvestingActivities.value! +
+          cf.netCashFromFinancingActivities.value!,
+      ).toBe(cf.netChangeInCash.value)
+    }
+  })
+
+  it('normalizes -0 to 0 for zero-valued cash flow outflows', () => {
+    const zeroed = structuredClone(snapshot)
+    const facts =
+      zeroed.facts['us-gaap']
+        ?.PaymentsRelatedToTaxWithholdingForShareBasedCompensation?.units?.USD
+    const fy2026 = facts?.find((fact) => fact.end === '2026-09-26')
+
+    if (!fy2026) {
+      throw new Error('FY 2026 tax withholding fact missing.')
+    }
+
+    fy2026.val = 0
+
+    const actual = parseAaplCompanyStatements(zeroed)
+    const cashFlow2026 = actual.cashFlowStatement.years.find(
+      (year) => year.fiscalYear === 2026,
+    )
+
+    expect(
+      Object.is(cashFlow2026?.taxWithholdingPaymentsForEquityAwards.value, 0),
+    ).toBe(true)
   })
 
   it('rejects Company Facts data for a different CIK', () => {
