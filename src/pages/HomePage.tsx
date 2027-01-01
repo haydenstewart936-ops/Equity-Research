@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { WatchlistSection } from '../components/WatchlistSection'
 import { SecFetchError } from '../data/secIncomeStatement'
 import {
   SEC_SEARCH_DEBOUNCE_MS,
@@ -148,6 +149,8 @@ export function HomePage() {
             Compare companies →
           </Link>
         </header>
+
+        <WatchlistSection />
 
         <section className="rounded-lg border border-rule bg-surface p-4 shadow-sm sm:p-5">
           <label

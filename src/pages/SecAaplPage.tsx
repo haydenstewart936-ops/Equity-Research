@@ -5,6 +5,8 @@ import { SecCashFlowChart } from '../components/SecCashFlowChart'
 import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import { SecStatementTable } from '../components/SecStatementTable'
+import { ResearchNotesCard } from '../components/ResearchNotesCard'
+import { WatchlistButton } from '../components/WatchlistButton'
 import {
   fetchAaplIncomeStatement,
   SecFetchError,
@@ -362,9 +364,16 @@ export function SecAaplPage() {
                 AAPL · CIK 0000320193 · Form 10-K / 10-K/A annual filings
               </p>
             </div>
-            <span className="rounded-md bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">
-              SEC EDGAR filing data
-            </span>
+            <div className="flex flex-col items-start gap-2 sm:items-end">
+              <WatchlistButton
+                cik="0000320193"
+                companyName={companyName}
+                ticker="AAPL"
+              />
+              <span className="rounded-md bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">
+                SEC EDGAR filing data
+              </span>
+            </div>
           </div>
           <p className="mt-4 max-w-3xl text-sm text-slate-700">
             This page shows real historical financial statements retrieved from
@@ -513,10 +522,15 @@ export function SecAaplPage() {
                 cashFlow={cashFlowState.data}
                 incomeStatement={incomeState.data}
                 kind="apple"
+                ticker="AAPL"
               />
             )}
           </div>
         </section>
+
+        <div className="mt-4">
+          <ResearchNotesCard ticker="AAPL" />
+        </div>
       </div>
     </main>
   )
