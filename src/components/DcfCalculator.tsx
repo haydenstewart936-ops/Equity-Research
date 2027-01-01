@@ -220,7 +220,7 @@ export function DcfCalculator({ company }: { company: CompanyFinancialData }) {
   }
 
   return (
-    <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+    <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold">DCF calculator</h2>
@@ -280,7 +280,7 @@ export function DcfCalculator({ company }: { company: CompanyFinancialData }) {
 
       {output && (
         <>
-          <section className="mt-6 rounded-lg bg-slate-50 p-4" aria-label="DCF valuation summary">
+          <section className="mt-5 rounded-lg bg-slate-50 p-3 sm:p-4" aria-label="DCF valuation summary">
             <h3 className="font-semibold">WACC and valuation summary</h3>
             <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
               <div>

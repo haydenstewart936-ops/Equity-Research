@@ -37,7 +37,7 @@ export function RoundedBarShape({
 
   return (
     <Rectangle
-      fill={fill}
+      fill={isNegative ? '#9E3A33' : fill}
       height={rectHeight}
       radius={radius}
       width={width}

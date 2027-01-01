@@ -48,8 +48,8 @@ type TickerFetchState =
   | { status: 'error'; message: string; httpStatus: number | null }
 
 const MARGIN_SERIES = [
-  { key: 'operatingMarginPercent', label: 'Operating margin', color: '#1d4ed8' },
-  { key: 'netMarginPercent', label: 'Net margin', color: '#059669' },
+  { key: 'operatingMarginPercent', label: 'Operating margin', color: '#3F5A36' },
+  { key: 'netMarginPercent', label: 'Net margin', color: '#7A8F71' },
 ] as const
 
 function MarginTooltip({
@@ -110,13 +110,13 @@ function MetricRow({
 }) {
   return (
     <tr className="border-b border-slate-100 text-slate-800 last:border-b-0">
-      <th className="px-4 py-3 text-left font-medium" scope="row">
+      <th className="px-3 py-2.5 text-left font-medium" scope="row">
         {label}
       </th>
       {snapshots.map((snap) => {
         const cell = getValue(snap)
         return (
-          <td className="px-4 py-3 text-right tabular-nums" key={`${label}-${snap.ticker}`}>
+          <td className="px-3 py-2.5 text-right tabular-nums" key={`${label}-${snap.ticker}`}>
             {cell.value === null ? (
               <span className="italic text-slate-500">{cell.formattedValue}</span>
             ) : (
@@ -295,8 +295,8 @@ export function SecCompanyCompare({
   const canAddMore = tickers.length < SEC_COMPARE_MAX_TICKERS
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-4 rounded-lg border border-emerald-200 bg-emerald-50/30 p-4">
+    <div className="space-y-5">
+      <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/30 p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <label
@@ -347,7 +347,7 @@ export function SecCompanyCompare({
             const selected = tickers.includes(quickTicker)
             return (
               <button
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                   selected
                     ? 'bg-emerald-700 text-white'
                     : canAddMore
@@ -419,13 +419,13 @@ export function SecCompanyCompare({
           <div className="flex flex-wrap gap-2 pt-1">
             {tickers.map((ticker) => (
               <span
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3 py-1 text-xs font-semibold text-emerald-950"
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1 text-xs font-semibold text-emerald-950"
                 key={ticker}
               >
                 {ticker}
                 <button
                   aria-label={`Remove ${ticker}`}
-                  className="rounded-full text-emerald-700 hover:text-rose-700"
+                  className="rounded-md text-emerald-700 hover:text-rose-700"
                   onClick={() => removeTicker(ticker)}
                   type="button"
                 >
@@ -506,7 +506,7 @@ export function SecCompanyCompare({
               <table className="w-full min-w-[680px] border-collapse text-left text-sm">
                 <thead className="bg-slate-50">
                   <tr className="border-b border-slate-200">
-                    <th className="px-4 py-3 font-semibold text-slate-900" scope="col">
+                    <th className="px-3 py-2.5 font-semibold text-slate-900" scope="col">
                       Metric{' '}
                       <span className="font-normal text-slate-500">
                         (USD {unit})
@@ -514,7 +514,7 @@ export function SecCompanyCompare({
                     </th>
                     {snapshots.map((snap) => (
                       <th
-                        className="px-4 py-3 text-right font-semibold text-slate-900"
+                        className="px-3 py-2.5 text-right font-semibold text-slate-900"
                         key={snap.ticker}
                         scope="col"
                       >
@@ -584,19 +584,19 @@ export function SecCompanyCompare({
                     data={chartData}
                     margin={{ top: 12, right: 16, left: 12, bottom: 8 }}
                   >
-                    <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
+                    <CartesianGrid stroke="#E4E0D5" strokeDasharray="3 3" vertical={false} />
                     <XAxis
                       dataKey="ticker"
-                      tick={{ fill: '#334155', fontSize: 12 }}
+                      tick={{ fill: '#454D47', fontSize: 12 }}
                       tickLine={false}
                     />
                     <YAxis
-                      tick={{ fill: '#475569', fontSize: 12 }}
+                      tick={{ fill: '#5C635E', fontSize: 12 }}
                       tickFormatter={(val: number) => `${val}%`}
                       tickLine={false}
                       width={56}
                     />
-                    <ReferenceLine stroke="#94a3b8" y={0} />
+                    <ReferenceLine stroke="#A7ABA4" y={0} />
                     <Tooltip content={<MarginTooltip />} />
                     <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
                     {MARGIN_SERIES.map((series) => (

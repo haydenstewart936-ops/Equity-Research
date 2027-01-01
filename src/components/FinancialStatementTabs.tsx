@@ -35,7 +35,7 @@ export function FinancialStatementTabs({ fiscalYears, tabs }: FinancialStatement
             role="tab"
             aria-selected={tab.id === activeTab.id}
             aria-controls={`panel-${tab.id}`}
-            className={`border-b-2 px-4 py-3 text-sm font-medium ${
+            className={`border-b-2 px-3 py-2 text-sm font-medium ${
               tab.id === activeTab.id
                 ? 'border-blue-700 text-blue-800'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -56,11 +56,11 @@ export function FinancialStatementTabs({ fiscalYears, tabs }: FinancialStatement
         <table className="w-full min-w-[720px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-300">
-              <th className="px-3 py-3 font-semibold" scope="col">
+              <th className="px-3 py-2.5 font-semibold" scope="col">
                 Line item <span className="font-normal text-slate-500">(USD millions)</span>
               </th>
               {fiscalYears.map((year) => (
-                <th className="px-3 py-3 text-right font-semibold" key={year} scope="col">
+                <th className="px-3 py-2.5 text-right font-semibold" key={year} scope="col">
                   {year}
                 </th>
               ))}

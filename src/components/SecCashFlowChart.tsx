@@ -24,9 +24,9 @@ interface SecCashFlowChartProps {
 }
 
 const SERIES = [
-  { key: 'operatingCashFlow', label: 'Operating cash flow', color: '#1d4ed8' },
-  { key: 'capex', label: 'Capital expenditures', color: '#dc2626' },
-  { key: 'freeCashFlow', label: 'Free cash flow', color: '#059669' },
+  { key: 'operatingCashFlow', label: 'Operating cash flow', color: '#3F5A36' },
+  { key: 'capex', label: 'Capital expenditures', color: '#9E3A33' },
+  { key: 'freeCashFlow', label: 'Free cash flow', color: '#7A8F71' },
 ] as const
 
 export function SecCashFlowChart({ data, unit }: SecCashFlowChartProps) {
@@ -76,19 +76,19 @@ export function SecCashFlowChart({ data, unit }: SecCashFlowChartProps) {
             data={chartData}
             margin={{ top: 12, right: 16, left: 12, bottom: 8 }}
           >
-            <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
+            <CartesianGrid stroke="#E4E0D5" strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="fiscalYearLabel"
-              tick={{ fill: '#334155', fontSize: 12 }}
+              tick={{ fill: '#454D47', fontSize: 12 }}
               tickLine={false}
             />
             <YAxis
-              tick={{ fill: '#475569', fontSize: 12 }}
+              tick={{ fill: '#5C635E', fontSize: 12 }}
               tickFormatter={(value: number) => formatSecAxisTick(value, unit)}
               tickLine={false}
               width={unit === 'millions' ? 88 : 72}
             />
-            <ReferenceLine stroke="#94a3b8" y={0} />
+            <ReferenceLine stroke="#A7ABA4" y={0} />
             <Tooltip
               content={
                 <SecChartTooltip<SecCashFlowChartPoint>

@@ -65,14 +65,14 @@ export function ComparePage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-8 text-slate-900 sm:py-12">
+    <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
       <div className="mx-auto max-w-6xl">
-        <Link className="text-sm font-medium text-blue-700 hover:underline" to="/">
+        <Link className="text-sm font-medium text-blue-700 hover:text-blue-800 hover:underline" to="/">
           ← Equity Research home
         </Link>
 
         <section
-          className={`mt-6 rounded-xl border bg-white p-6 shadow-sm ${
+          className={`mt-6 rounded-xl border bg-white p-4 shadow-sm sm:p-5 ${
             mode === 'sec' ? 'border-emerald-200' : 'border-slate-200'
           }`}
         >
@@ -90,11 +90,11 @@ export function ComparePage() {
               </p>
             </div>
             {mode === 'sec' ? (
-              <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">
+              <span className="rounded-md bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">
                 SEC EDGAR filing data
               </span>
             ) : (
-              <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">
+              <span className="rounded-md bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">
                 Sample data
               </span>
             )}
@@ -117,7 +117,7 @@ export function ComparePage() {
               type="button"
             >
               Real SEC EDGAR companies
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
+              <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
                 SEC EDGAR filing data
               </span>
             </button>
@@ -133,7 +133,7 @@ export function ComparePage() {
               type="button"
             >
               Fictional sample companies
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+              <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
                 Sample data
               </span>
             </button>
@@ -163,7 +163,7 @@ export function ComparePage() {
           )}
         </section>
 
-        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           {mode === 'sec' ? (
             <SecCompanyCompare
               onTickersChange={handleSecTickersChange}
