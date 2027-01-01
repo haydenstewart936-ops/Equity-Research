@@ -2,6 +2,7 @@ import {
   formatSecDate,
   type SecDisplayUnit,
 } from './secIncomeStatement'
+import { scaleUsdOrNull, sortRecentYears, sumOrNull } from './secShared'
 import type {
   SecAaplBalanceSheetResponse,
   SecAaplCashFlowStatementResponse,
@@ -22,38 +23,6 @@ export interface SecCashFlowChartPoint {
   operatingCashFlow: number | null
   capex: number | null
   freeCashFlow: number | null
-}
-
-function sumOrNull(
-  values: ReadonlyArray<number | null | undefined>,
-): number | null {
-  let total = 0
-  for (const value of values) {
-    if (value === null || value === undefined || !Number.isFinite(value)) {
-      return null
-    }
-    total += value
-  }
-  return total
-}
-
-function scaleUsdOrNull(
-  value: number | null | undefined,
-  unit: SecDisplayUnit,
-): number | null {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return null
-  }
-
-  const divisor = unit === 'billions' ? 1_000_000_000 : 1_000_000
-  const rounded = Math.round((value / divisor) * 100) / 100
-  return rounded === 0 ? 0 : rounded
-}
-
-function sortRecentYears<T extends { periodEnd: string }>(years: T[]): T[] {
-  return [...years]
-    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
-    .slice(-5)
 }
 
 export function buildSecBalanceSheetChartData(

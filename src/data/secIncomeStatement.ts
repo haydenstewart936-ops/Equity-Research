@@ -1,3 +1,8 @@
+import {
+  scaleUsdOrNull,
+  sortRecentYears,
+  type SecDisplayUnit,
+} from './secShared'
 import type {
   SecAaplIncomeStatementResponse,
   SecAnnualIncomeStatement,
@@ -5,7 +10,7 @@ import type {
   SecIncomeStatementValue,
 } from '../types/sec'
 
-export type SecDisplayUnit = 'billions' | 'millions'
+export type { SecDisplayUnit }
 
 export type SecFetchErrorKind =
   | 'rate-limit'
@@ -224,9 +229,7 @@ function calculateSecRatio(
 export function calculateSecMarginsAndGrowth(
   response: SecAaplIncomeStatementResponse,
 ): SecMetricRatioRow[] {
-  const sortedYears = [...response.years]
-    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
-    .slice(-5)
+  const sortedYears = sortRecentYears(response.years)
 
   return [
     {
@@ -431,26 +434,11 @@ function isValidIncomeStatementResponse(
   )
 }
 
-function scaleUsdOrNull(
-  value: number | null | undefined,
-  unit: SecDisplayUnit,
-): number | null {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return null
-  }
-
-  const divisor = unit === 'billions' ? 1_000_000_000 : 1_000_000
-  const rounded = Math.round((value / divisor) * 100) / 100
-  return rounded === 0 ? 0 : rounded
-}
-
 export function buildSecChartData(
   response: SecAaplIncomeStatementResponse,
   unit: SecDisplayUnit = 'billions',
 ): SecIncomeStatementChartPoint[] {
-  const sortedYears = [...response.years]
-    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
-    .slice(-5)
+  const sortedYears = sortRecentYears(response.years)
 
   return sortedYears.map((year) => ({
     fiscalYear: year.fiscalYear,
@@ -486,9 +474,7 @@ export function mapSecIncomeStatement(
   response: SecAaplIncomeStatementResponse,
   unit: SecDisplayUnit = 'billions',
 ): MappedSecIncomeStatement {
-  const sortedYears = [...response.years]
-    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
-    .slice(-5)
+  const sortedYears = sortRecentYears(response.years)
 
   const fiscalYears = sortedYears.map((year) => ({
     fiscalYear: year.fiscalYear,

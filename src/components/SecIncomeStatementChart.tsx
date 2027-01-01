@@ -3,7 +3,6 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
-  Rectangle,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -12,24 +11,15 @@ import {
 } from 'recharts'
 import {
   buildSecChartData,
-  formatScaledSecUsd,
   type SecDisplayUnit,
   type SecIncomeStatementChartPoint,
 } from '../data/secIncomeStatement'
+import { formatSecAxisTick } from '../data/secShared'
 import type { SecAaplIncomeStatementResponse } from '../types/sec'
+import { RoundedBarShape, SecChartTooltip } from './SecChartParts'
 
 interface SecIncomeStatementChartProps {
   data: SecAaplIncomeStatementResponse
-  unit: SecDisplayUnit
-}
-
-interface TooltipPayloadEntry {
-  payload?: SecIncomeStatementChartPoint
-}
-
-interface ChartTooltipProps {
-  active?: boolean
-  payload?: TooltipPayloadEntry[]
   unit: SecDisplayUnit
 }
 
@@ -38,91 +28,6 @@ const SERIES = [
   { key: 'operatingIncome', label: 'Operating income', color: '#059669' },
   { key: 'netIncome', label: 'Net income', color: '#0f172a' },
 ] as const
-
-const axisFormatter = new Intl.NumberFormat('en-US', {
-  maximumFractionDigits: 0,
-})
-
-interface RoundedBarShapeProps {
-  x?: number
-  y?: number
-  width?: number
-  height?: number
-  fill?: string
-}
-
-function RoundedBarShape({
-  x = 0,
-  y = 0,
-  width = 0,
-  height = 0,
-  fill,
-}: RoundedBarShapeProps) {
-  if (width <= 0 || height === 0) return null
-
-  // Normalize negative bars so outer corners stay rounded away from the 0 line.
-  const isNegative = height < 0
-  const rectY = isNegative ? y + height : y
-  const rectHeight = Math.abs(height)
-  const radius: [number, number, number, number] = isNegative
-    ? [0, 0, 4, 4]
-    : [4, 4, 0, 0]
-
-  return (
-    <Rectangle
-      fill={fill}
-      height={rectHeight}
-      radius={radius}
-      width={width}
-      x={x}
-      y={rectY}
-    />
-  )
-}
-
-function formatAxisTick(value: number, unit: SecDisplayUnit): string {
-  const suffix = unit === 'billions' ? 'B' : 'M'
-  const formatted = axisFormatter.format(Math.abs(value))
-  return value < 0 ? `-$${formatted}${suffix}` : `$${formatted}${suffix}`
-}
-
-function SecChartTooltip({ active, payload, unit }: ChartTooltipProps) {
-  const point = payload?.[0]?.payload
-  if (!active || !point) return null
-
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-md">
-      <p className="font-semibold text-slate-900">{point.fiscalYearLabel}</p>
-      <p className="text-xs text-slate-500">Ended {point.periodEndLabel}</p>
-      <dl className="mt-2 space-y-1">
-        {SERIES.map((series) => {
-          const metricValue = point[series.key]
-          return (
-            <div className="flex items-center justify-between gap-6" key={series.key}>
-              <dt className="flex items-center gap-2 text-slate-700">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-2.5 w-2.5 rounded-sm"
-                  style={{ backgroundColor: series.color }}
-                />
-                {series.label}
-              </dt>
-              <dd
-                className={`tabular-nums ${
-                  metricValue === null
-                    ? 'italic text-slate-500'
-                    : 'font-medium text-slate-900'
-                }`}
-              >
-                {formatScaledSecUsd(metricValue, unit)}
-              </dd>
-            </div>
-          )
-        })}
-      </dl>
-    </div>
-  )
-}
 
 export function SecIncomeStatementChart({
   data,
@@ -182,12 +87,19 @@ export function SecIncomeStatementChart({
             />
             <YAxis
               tick={{ fill: '#475569', fontSize: 12 }}
-              tickFormatter={(value: number) => formatAxisTick(value, unit)}
+              tickFormatter={(value: number) => formatSecAxisTick(value, unit)}
               tickLine={false}
               width={unit === 'millions' ? 88 : 72}
             />
             <ReferenceLine stroke="#94a3b8" y={0} />
-            <Tooltip content={<SecChartTooltip unit={unit} />} />
+            <Tooltip
+              content={
+                <SecChartTooltip<SecIncomeStatementChartPoint>
+                  series={SERIES}
+                  unit={unit}
+                />
+              }
+            />
             <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
             {SERIES.map((series) => (
               <Bar
