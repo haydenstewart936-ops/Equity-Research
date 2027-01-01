@@ -9,6 +9,7 @@ import {
 } from '../components/SecMultiCompanyCharts'
 import { SecStatementTable } from '../components/SecStatementTable'
 import { WatchlistButton } from '../components/WatchlistButton'
+import { loadDefaultDisplayUnit } from '../data/userPreferences'
 import {
   SecFetchError,
   type SecDisplayUnit,
@@ -216,7 +217,9 @@ function toTickerLoadFailure(
 
 function DynamicSecCompanyView({ ticker }: { ticker: string }) {
   const [activeTab, setActiveTab] = useState<StatementTabId>('income')
-  const [unit, setUnit] = useState<SecDisplayUnit>('millions')
+  const [unit, setUnit] = useState<SecDisplayUnit>(() =>
+    loadDefaultDisplayUnit(),
+  )
   const [notesOpen, setNotesOpen] = useState(false)
   const [incomeResult, setIncomeResult] =
     useState<TickerLoadResult<SecMultiCompanyIncomeStatementResponse> | null>(

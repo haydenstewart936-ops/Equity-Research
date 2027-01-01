@@ -6,6 +6,7 @@ import {
   RouterProvider,
   useNavigation,
 } from 'react-router'
+import { SiteFooter } from './components/SiteFooter'
 import { SiteHeader } from './components/SiteHeader'
 import { HomePage } from './pages/HomePage'
 
@@ -17,6 +18,9 @@ const SecAaplPage = lazy(() =>
 )
 const SecTickerPage = lazy(() =>
   import('./pages/SecTickerPage').then((m) => ({ default: m.SecTickerPage })),
+)
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
 
 function LoadingMessage() {
@@ -31,10 +35,13 @@ function AppLayout() {
   const navigation = useNavigation()
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <SiteHeader />
-      {navigation.state === 'loading' && <LoadingMessage />}
-      <Outlet />
+      <div className="flex-1">
+        {navigation.state === 'loading' && <LoadingMessage />}
+        <Outlet />
+      </div>
+      <SiteFooter />
     </div>
   )
 }
@@ -80,6 +87,14 @@ const router = createBrowserRouter([
         element: (
           <Suspense fallback={<LoadingMessage />}>
             <SecTickerPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/settings',
+        element: (
+          <Suspense fallback={<LoadingMessage />}>
+            <SettingsPage />
           </Suspense>
         ),
       },
