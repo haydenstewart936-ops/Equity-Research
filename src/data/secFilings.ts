@@ -14,6 +14,10 @@ export interface FetchCompanyFilingsOptions extends FetchSecOptions {
   limit?: number
 }
 
+export interface FetchSecRecentFilingsOptions extends FetchSecOptions {
+  scope?: 'tickers' | 'market'
+}
+
 export type SecFilingFilterTab = 'ALL' | '8-K' | '10-Q' | '10-K'
 
 export interface SecRecentFiling {
@@ -250,9 +254,17 @@ async function fetchFilingsJson(
 }
 
 export async function fetchSecRecentFilings(
-  options: FetchSecOptions = {},
+  options: FetchSecRecentFilingsOptions = {},
 ): Promise<SecRecentFilingsResponse> {
-  return fetchFilingsJson('/api/sec/recent-filings', options, 'recent filings')
+  const isMarketScope = options.scope === 'market'
+  const endpoint = isMarketScope
+    ? '/api/sec/recent-filings?scope=market'
+    : '/api/sec/recent-filings'
+  return fetchFilingsJson(
+    endpoint,
+    options,
+    isMarketScope ? 'market SEC filings' : 'recent filings',
+  )
 }
 
 export async function fetchCompanyFilings(

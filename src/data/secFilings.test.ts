@@ -240,6 +240,39 @@ describe('fetchSecRecentFilings', () => {
     expect(result.filings).toHaveLength(1)
   })
 
+  it('fetches and parses market-wide SEC filings with the market scope', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          filings: [
+            makeRawFiling({
+              ticker: 'msft',
+              form: '10-q',
+              filingDate: '2026-10-28',
+            }),
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+
+    const result = await fetchSecRecentFilings({
+      fetchImpl,
+      scope: 'market',
+    })
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/sec/recent-filings?scope=market',
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    )
+    expect(result.filings).toHaveLength(1)
+    expect(result.filings[0]).toMatchObject({
+      ticker: 'MSFT',
+      form: '10-Q',
+      filingDate: '2026-10-28',
+    })
+  })
+
   it('handles 429 rate-limit with Retry-After header', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
