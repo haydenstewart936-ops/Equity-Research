@@ -59,6 +59,42 @@ describe('GET /api/sec/:ticker/filings', () => {
     expect(body.filings[0].items).toEqual(['2.02', '9.01'])
   })
 
+  it('allows the Vercel ticker query parameter and still validates other filters', async () => {
+    vi.stubEnv('SEC_USER_AGENT', filingsTestUserAgent)
+    const fetchImpl = secFilingsFetch()
+    const handler = await importHandler(fetchImpl)
+    const injectedTicker = await handler.fetch(
+      new Request('http://localhost/api/sec/AAPL/filings?ticker=AAPL'),
+    )
+    const injectedTickerWithFilters = await handler.fetch(
+      new Request(
+        'http://localhost/api/sec/AAPL/filings?ticker=AAPL&form=10-K&limit=5',
+      ),
+    )
+    const invalidForm = await handler.fetch(
+      new Request(
+        'http://localhost/api/sec/AAPL/filings?ticker=AAPL&form=invalid',
+      ),
+    )
+    const invalidLimit = await handler.fetch(
+      new Request(
+        'http://localhost/api/sec/AAPL/filings?ticker=AAPL&limit=invalid',
+      ),
+    )
+    const unknownParameter = await handler.fetch(
+      new Request(
+        'http://localhost/api/sec/AAPL/filings?ticker=AAPL&unexpected=value',
+      ),
+    )
+
+    expect(injectedTicker.status).toBe(200)
+    expect(injectedTickerWithFilters.status).toBe(200)
+    expect(invalidForm.status).toBe(400)
+    expect(invalidLimit.status).toBe(400)
+    expect(unknownParameter.status).toBe(400)
+    expect(fetchImpl).toHaveBeenCalled()
+  })
+
   it('returns 400 for malformed tickers, unsupported forms, and invalid limits', async () => {
     vi.stubEnv('SEC_USER_AGENT', filingsTestUserAgent)
     const fetchImpl = secFilingsFetch()
