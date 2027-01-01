@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import {
+  MarketQuoteBanner,
+  type MarketQuoteState,
+} from '../components/MarketQuoteBanner'
 import { CompanyFilingsTab } from '../components/CompanyFilingsTab'
 import { ResearchNotesDrawer } from '../components/ResearchNotesDrawer'
 import { SecDcfPanel } from '../components/SecDcfPanel'
@@ -10,6 +14,11 @@ import {
 } from '../components/SecMultiCompanyCharts'
 import { SecStatementTable } from '../components/SecStatementTable'
 import { WatchlistButton } from '../components/WatchlistButton'
+import {
+  fetchMarketQuote,
+  MarketQuoteFetchError,
+} from '../data/marketQuote'
+import { sortRecentYears } from '../data/secShared'
 import { loadDefaultDisplayUnit } from '../data/userPreferences'
 import {
   SecFetchError,
@@ -223,12 +232,38 @@ function toTickerLoadFailure(
   }
 }
 
+const QUOTE_LOADING_STATE: MarketQuoteState = { status: 'loading' }
+
+function toQuoteErrorState(
+  error: unknown,
+): Exclude<MarketQuoteState, { status: 'loading' | 'success' }> {
+  if (error instanceof MarketQuoteFetchError) {
+    return {
+      status: 'error',
+      kind: error.kind,
+      message: error.message,
+      retryAfterSeconds: error.retryAfterSeconds,
+    }
+  }
+  return {
+    status: 'error',
+    kind: 'http',
+    message: 'Unable to load market quote.',
+    retryAfterSeconds: null,
+  }
+}
+
 function DynamicSecCompanyView({ ticker }: { ticker: string }) {
   const [activeTab, setActiveTab] = useState<PageTabId>('income')
   const [unit, setUnit] = useState<SecDisplayUnit>(() =>
     loadDefaultDisplayUnit(),
   )
   const [notesOpen, setNotesOpen] = useState(false)
+  const [quoteResult, setQuoteResult] = useState<{
+    ticker: string
+    state: MarketQuoteState
+  }>({ ticker, state: QUOTE_LOADING_STATE })
+  const quoteControllerRef = useRef<AbortController | null>(null)
   const [incomeResult, setIncomeResult] =
     useState<TickerLoadResult<SecMultiCompanyIncomeStatementResponse> | null>(
       { ticker, status: 'loading' },
@@ -313,11 +348,42 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
     [ticker],
   )
 
+  const reloadQuote = useCallback(async () => {
+    quoteControllerRef.current?.abort()
+    const controller = new AbortController()
+    quoteControllerRef.current = controller
+    setQuoteResult({ ticker, state: QUOTE_LOADING_STATE })
+
+    try {
+      const data = await fetchMarketQuote(ticker, {
+        signal: controller.signal,
+      })
+      if (mountedRef.current) {
+        setQuoteResult({ ticker, state: { status: 'success', data } })
+      }
+    } catch (error) {
+      if (
+        !mountedRef.current ||
+        (error instanceof DOMException && error.name === 'AbortError')
+      ) {
+        return
+      }
+      setQuoteResult({ ticker, state: toQuoteErrorState(error) })
+    } finally {
+      if (quoteControllerRef.current === controller) {
+        quoteControllerRef.current = null
+      }
+    }
+  }, [ticker])
+
   useEffect(() => {
     let active = true
     mountedRef.current = true
     const controller = new AbortController()
     controllersRef.current.income = controller
+
+    const quoteController = new AbortController()
+    quoteControllerRef.current = quoteController
 
     async function loadInitialIncome() {
       try {
@@ -340,11 +406,37 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
       }
     }
 
+    async function loadInitialQuote() {
+      try {
+        const data = await fetchMarketQuote(ticker, {
+          signal: quoteController.signal,
+        })
+        if (active) {
+          setQuoteResult({ ticker, state: { status: 'success', data } })
+        }
+      } catch (error) {
+        if (
+          !active ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          return
+        }
+        setQuoteResult({ ticker, state: toQuoteErrorState(error) })
+      } finally {
+        if (quoteControllerRef.current === quoteController) {
+          quoteControllerRef.current = null
+        }
+      }
+    }
+
     void loadInitialIncome()
+    void loadInitialQuote()
 
     return () => {
       active = false
       mountedRef.current = false
+      quoteController.abort()
+      quoteControllerRef.current = null
       for (const controller of Object.values(controllersRef.current)) {
         controller?.abort()
       }
@@ -408,6 +500,23 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
     return buildSecTickerDcfDefaults(valuationInputsResult.data)
   }, [ticker, valuationInputsResult])
 
+  const currentQuoteState =
+    quoteResult.ticker === ticker ? quoteResult.state : QUOTE_LOADING_STATE
+  const latestIncomeYear =
+    incomeResult?.ticker === ticker && incomeResult.status === 'success'
+      ? sortRecentYears(incomeResult.data.years, 1)[0]
+      : undefined
+  const quoteNetIncomeUsd = latestIncomeYear?.netIncome.value ?? null
+  const quoteDilutedShares =
+    valuationInputsResult?.ticker === ticker &&
+    valuationInputsResult.status === 'success'
+      ? valuationInputsResult.data.dilutedShares.value
+      : null
+  const livePrice =
+    currentQuoteState.status === 'success'
+      ? currentQuoteState.data.price
+      : undefined
+
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
       <div className="mx-auto max-w-6xl">
@@ -461,6 +570,13 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
             under fiscal years; amounts default to USD millions.
           </p>
         </section>
+
+        <MarketQuoteBanner
+          dilutedShares={quoteDilutedShares}
+          netIncomeUsd={quoteNetIncomeUsd}
+          onRetry={() => void reloadQuote()}
+          state={currentQuoteState}
+        />
 
         <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div
@@ -664,6 +780,7 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
                       defaults={dcfDefaults}
                       key={ticker}
                       kind="dynamic"
+                      livePrice={livePrice}
                       ticker={ticker}
                     />
                   )}

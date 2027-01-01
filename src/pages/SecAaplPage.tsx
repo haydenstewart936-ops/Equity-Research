@@ -5,9 +5,18 @@ import { SecCashFlowChart } from '../components/SecCashFlowChart'
 import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import { SecStatementTable } from '../components/SecStatementTable'
+import {
+  MarketQuoteBanner,
+  type MarketQuoteState,
+} from '../components/MarketQuoteBanner'
 import { CompanyFilingsTab } from '../components/CompanyFilingsTab'
 import { ResearchNotesDrawer } from '../components/ResearchNotesDrawer'
 import { WatchlistButton } from '../components/WatchlistButton'
+import {
+  fetchMarketQuote,
+  MarketQuoteFetchError,
+} from '../data/marketQuote'
+import { sortRecentYears } from '../data/secShared'
 import { loadDefaultDisplayUnit } from '../data/userPreferences'
 import {
   fetchAaplIncomeStatement,
@@ -208,12 +217,35 @@ function toFailureState(error: unknown): Exclude<
   }
 }
 
+function toQuoteErrorState(
+  error: unknown,
+): Exclude<MarketQuoteState, { status: 'loading' | 'success' }> {
+  if (error instanceof MarketQuoteFetchError) {
+    return {
+      status: 'error',
+      kind: error.kind,
+      message: error.message,
+      retryAfterSeconds: error.retryAfterSeconds,
+    }
+  }
+  return {
+    status: 'error',
+    kind: 'http',
+    message: 'Unable to load market quote.',
+    retryAfterSeconds: null,
+  }
+}
+
 export function SecAaplPage() {
   const [activeTab, setActiveTab] = useState<PageTabId>('income')
   const [unit, setUnit] = useState<SecDisplayUnit>(() =>
     loadDefaultDisplayUnit(),
   )
   const [notesOpen, setNotesOpen] = useState(false)
+  const [quoteState, setQuoteState] = useState<MarketQuoteState>({
+    status: 'loading',
+  })
+  const quoteControllerRef = useRef<AbortController | null>(null)
   const [incomeState, setIncomeState] = useState<
     LoadState<SecAaplIncomeStatementResponse>
   >({ status: 'loading' })
@@ -271,6 +303,32 @@ export function SecAaplPage() {
     }
   }, [])
 
+  const reloadQuote = useCallback(async () => {
+    quoteControllerRef.current?.abort()
+    const controller = new AbortController()
+    quoteControllerRef.current = controller
+    setQuoteState({ status: 'loading' })
+
+    try {
+      const data = await fetchMarketQuote('AAPL', {
+        signal: controller.signal,
+      })
+      if (mountedRef.current) setQuoteState({ status: 'success', data })
+    } catch (error) {
+      if (
+        !mountedRef.current ||
+        (error instanceof DOMException && error.name === 'AbortError')
+      ) {
+        return
+      }
+      setQuoteState(toQuoteErrorState(error))
+    } finally {
+      if (quoteControllerRef.current === controller) {
+        quoteControllerRef.current = null
+      }
+    }
+  }, [])
+
   useEffect(() => {
     mountedRef.current = true
     const inFlight = inFlightRef.current
@@ -278,6 +336,9 @@ export function SecAaplPage() {
     const controller = new AbortController()
     controllers.income = controller
     inFlight.add('income')
+
+    const quoteController = new AbortController()
+    quoteControllerRef.current = quoteController
 
     async function loadInitialIncome() {
       try {
@@ -299,10 +360,34 @@ export function SecAaplPage() {
       }
     }
 
+    async function loadInitialQuote() {
+      try {
+        const data = await fetchMarketQuote('AAPL', {
+          signal: quoteController.signal,
+        })
+        if (mountedRef.current) setQuoteState({ status: 'success', data })
+      } catch (error) {
+        if (
+          !mountedRef.current ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          return
+        }
+        setQuoteState(toQuoteErrorState(error))
+      } finally {
+        if (quoteControllerRef.current === quoteController) {
+          quoteControllerRef.current = null
+        }
+      }
+    }
+
     void loadInitialIncome()
+    void loadInitialQuote()
 
     return () => {
       mountedRef.current = false
+      quoteController.abort()
+      quoteControllerRef.current = null
       for (const activeController of Object.values(controllers)) {
         activeController?.abort()
       }
@@ -358,6 +443,16 @@ export function SecAaplPage() {
     balanceState.status === 'success' &&
     cashFlowState.status === 'success'
 
+  const latestIncomeYear =
+    incomeState.status === 'success'
+      ? sortRecentYears(incomeState.data.years, 1)[0]
+      : undefined
+  const quoteNetIncomeUsd = latestIncomeYear?.netIncome.value ?? null
+  const quoteDilutedShares =
+    latestIncomeYear?.weightedAverageDilutedShares?.value ?? null
+  const livePrice =
+    quoteState.status === 'success' ? quoteState.data.price : undefined
+
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:py-8">
       <div className="mx-auto max-w-6xl">
@@ -408,6 +503,13 @@ export function SecAaplPage() {
             used in the rest of the app.
           </p>
         </section>
+
+        <MarketQuoteBanner
+          dilutedShares={quoteDilutedShares}
+          netIncomeUsd={quoteNetIncomeUsd}
+          onRetry={() => void reloadQuote()}
+          state={quoteState}
+        />
 
         <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div
@@ -544,6 +646,7 @@ export function SecAaplPage() {
                 cashFlow={cashFlowState.data}
                 incomeStatement={incomeState.data}
                 kind="apple"
+                livePrice={livePrice}
                 ticker="AAPL"
               />
             )}

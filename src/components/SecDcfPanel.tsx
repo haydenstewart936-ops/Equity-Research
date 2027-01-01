@@ -28,7 +28,7 @@ import type {
   SecAaplIncomeStatementResponse,
 } from '../types/sec'
 
-type SecDcfPanelProps = { ticker: string } & (
+type SecDcfPanelProps = { ticker: string; livePrice?: number } & (
   | {
       kind: 'apple'
       incomeStatement: SecAaplIncomeStatementResponse
@@ -400,14 +400,39 @@ export function SecDcfPanel(props: SecDcfPanelProps) {
     const sources = defaults.sources[definition.key] ?? []
     const hasSourceDescription = defaults.isDynamic || sources.length > 0
     const sourceId = `sec-dcf-source-${definition.key}`
+    const showUseLivePrice =
+      definition.key === 'currentSharePriceUsd' &&
+      props.livePrice !== undefined &&
+      Number.isFinite(props.livePrice) &&
+      props.livePrice > 0
     return (
       <div className="min-w-0" key={definition.key}>
-        <label
-          className="mb-1 block text-xs font-medium text-slate-800 sm:text-sm"
-          htmlFor={`sec-dcf-${definition.key}`}
-        >
-          {definition.label}
-        </label>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <label
+            className="block text-xs font-medium text-slate-800 sm:text-sm"
+            htmlFor={`sec-dcf-${definition.key}`}
+          >
+            {definition.label}
+          </label>
+          {showUseLivePrice && props.livePrice !== undefined && (
+            <button
+              className="rounded-md border border-olive-border bg-olive-soft px-2 py-0.5 text-[11px] font-medium text-olive transition-colors hover:border-olive hover:bg-olive hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={isLoadingSaved || storageBusy}
+              onClick={() => {
+                updateField(
+                  'currentSharePriceUsd',
+                  props.livePrice!.toFixed(2),
+                )
+                setTouched((current) =>
+                  new Set(current).add('currentSharePriceUsd'),
+                )
+              }}
+              type="button"
+            >
+              Use live price (${props.livePrice.toFixed(2)})
+            </button>
+          )}
+        </div>
         <div
           className={`flex items-center rounded-md border bg-white focus-within:ring-2 ${
             error
