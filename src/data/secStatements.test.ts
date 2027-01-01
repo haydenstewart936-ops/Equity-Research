@@ -94,6 +94,10 @@ function makeBalanceSheetYear(
     totalCurrentAssets: bsVal(173_857_000_000, periodEnd),
     noncurrentMarketableSecurities: bsVal(80_000_000_000, periodEnd),
     propertyPlantAndEquipment: bsVal(50_000_000_000, periodEnd),
+    noncurrentIntangibleAssets: bsVal(
+      fiscalYear === 2026 ? 20_278_000_000 : 11_093_000_000,
+      periodEnd,
+    ),
     otherNoncurrentAssets: bsVal(null, periodEnd),
     totalNoncurrentAssets: bsVal(230_691_000_000, periodEnd),
     totalAssets: bsVal(404_548_000_000, periodEnd),
@@ -236,6 +240,12 @@ describe('Balance Sheet and Cash Flow validation', () => {
       }),
     ).toBe(false)
     expect(
+      isValidBalanceSheetResponse({
+        ...bs,
+        years: [{ ...bs.years[0], noncurrentIntangibleAssets: undefined }],
+      }),
+    ).toBe(false)
+    expect(
       isValidCashFlowResponse({
         ...cf,
         years: [
@@ -294,6 +304,10 @@ describe('mapSecBalanceSheet', () => {
     )
     expect(otherNoncurrent?.cells[1].formattedValue).toBe('Unavailable')
     expect(otherNoncurrent?.cells[1].value).toBeNull()
+    const intangibleAssets = noncurrentRows?.find(
+      (row) => row.id === 'noncurrentIntangibleAssets',
+    )
+    expect(intangibleAssets?.cells[1].value).toBe(20_278_000_000)
 
     const currentLiabRows = mapped.sections.find(
       (section) => section.id === 'current-liabilities',

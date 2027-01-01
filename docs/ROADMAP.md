@@ -12,10 +12,13 @@
 - [x] Add company name/ticker search with a no-results state.
 - [x] Add two more fictional sample companies and run statement checks across all three.
 - [x] Deploy the app to Vercel.
+- [x] Add Apple SEC EDGAR income statement, balance sheet, and cash flow endpoints with saved-fixture and API handler tests.
+- [x] Add the `/sec/AAPL` income statement, balance sheet, and cash flow tabs, with an income statement chart and key margins and growth section.
+- [x] Add reusable SEC ticker validation and ticker-to-CIK lookup with a saved sample fixture and tests.
+- [x] Reconcile Apple noncurrent asset components across five years, including FY 2025 and FY 2026 intangible assets.
 
 ## Later
 
-- [x] Add an AAPL-only SEC Company Facts income statement server function with saved-response tests (implementation is local; data review is pending before deployment).
 - [ ] Add stock prices and company comparisons.
 - [ ] Save research with Supabase.
 - [ ] Add AI analysis.

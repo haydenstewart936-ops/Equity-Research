@@ -43,11 +43,19 @@ interface CashFlowMetricSpec {
   multiplier: 1 | -1
 }
 
+interface CompanyFactsWithAppleExtensions extends SecCompanyFactsSnapshot {
+  facts: SecCompanyFactsSnapshot['facts'] & {
+    aapl?: Record<
+      string,
+      { units?: Record<string, SecCompanyFact[] | undefined> } | undefined
+    >
+  }
+}
+
+type CompanyFactsNamespace = 'us-gaap' | 'aapl'
+
 const BALANCE_SHEET_TAGS: Record<BalanceSheetMetric, readonly string[]> = {
-  cashAndCashEquivalents: [
-    'CashAndCashEquivalentsAtCarryingValue',
-    'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents',
-  ],
+  cashAndCashEquivalents: ['CashAndCashEquivalentsAtCarryingValue'],
   currentMarketableSecurities: ['MarketableSecuritiesCurrent'],
   accountsReceivable: ['AccountsReceivableNetCurrent'],
   vendorNontradeReceivables: ['NontradeReceivablesCurrent'],
@@ -56,6 +64,9 @@ const BALANCE_SHEET_TAGS: Record<BalanceSheetMetric, readonly string[]> = {
   totalCurrentAssets: ['AssetsCurrent'],
   noncurrentMarketableSecurities: ['MarketableSecuritiesNoncurrent'],
   propertyPlantAndEquipment: ['PropertyPlantAndEquipmentNet'],
+  noncurrentIntangibleAssets: [
+    'IntangibleAssetExcludingGoodwillAfterAccumulatedAmortizationNoncurrent',
+  ],
   otherNoncurrentAssets: ['OtherAssetsNoncurrent'],
   totalNoncurrentAssets: ['AssetsNoncurrent'],
   totalAssets: ['Assets'],
@@ -223,16 +234,24 @@ function candidatesForMetric(
   snapshot: SecCompanyFactsSnapshot,
   tags: readonly string[],
   isEligible: (fact: SecCompanyFact) => boolean,
+  namespace: CompanyFactsNamespace = 'us-gaap',
 ): FactCandidate[] {
-  const usGaap = snapshot.facts['us-gaap']
-  if (!usGaap) return []
+  const concepts =
+    namespace === 'us-gaap'
+      ? snapshot.facts['us-gaap']
+      : (snapshot as CompanyFactsWithAppleExtensions).facts.aapl
+  if (!concepts) return []
 
   return tags.flatMap((tag, tagOrder) => {
-    const facts = usGaap[tag]?.units?.USD ?? []
+    const facts = concepts[tag]?.units?.USD ?? []
 
     return facts
       .filter(isEligible)
-      .map((fact) => ({ tag, tagOrder, fact }))
+      .map((fact) => ({
+        tag: namespace === 'us-gaap' ? tag : `${namespace}:${tag}`,
+        tagOrder,
+        fact,
+      }))
   })
 }
 
@@ -244,9 +263,9 @@ function latestFiledCandidate(
     .filter((candidate) => candidate.fact.end === periodEnd)
     .sort(
       (left, right) =>
-        left.tagOrder - right.tagOrder ||
         right.fact.filed.localeCompare(left.fact.filed) ||
-        right.fact.accn.localeCompare(left.fact.accn),
+        right.fact.accn.localeCompare(left.fact.accn) ||
+        left.tagOrder - right.tagOrder,
     )[0]
 }
 
@@ -291,6 +310,53 @@ function balanceSheetValueForPeriod(
   return { value: candidate.fact.val, unit: 'USD', source }
 }
 
+function noncurrentIntangibleValueForPeriod(
+  candidates: Record<BalanceSheetMetric, FactCandidate[]>,
+  periodEnd: string,
+): SecBalanceSheetValue {
+  const reportedValue = balanceSheetValueForPeriod(
+    candidates.noncurrentIntangibleAssets,
+    periodEnd,
+  )
+  if (reportedValue.value !== null) return reportedValue
+
+  const totalNoncurrentAssets = balanceSheetValueForPeriod(
+    candidates.totalNoncurrentAssets,
+    periodEnd,
+  ).value
+  const marketableSecurities = balanceSheetValueForPeriod(
+    candidates.noncurrentMarketableSecurities,
+    periodEnd,
+  ).value
+  const propertyPlantAndEquipment = balanceSheetValueForPeriod(
+    candidates.propertyPlantAndEquipment,
+    periodEnd,
+  ).value
+  const otherNoncurrentAssets = balanceSheetValueForPeriod(
+    candidates.otherNoncurrentAssets,
+    periodEnd,
+  ).value
+
+  if (
+    totalNoncurrentAssets === null ||
+    marketableSecurities === null ||
+    propertyPlantAndEquipment === null ||
+    otherNoncurrentAssets === null
+  ) {
+    return { value: null, unit: null, source: null }
+  }
+
+  const residual =
+    totalNoncurrentAssets -
+    marketableSecurities -
+    propertyPlantAndEquipment -
+    otherNoncurrentAssets
+
+  if (residual <= 0) return { value: null, unit: null, source: null }
+
+  return { value: residual, unit: 'USD', source: null }
+}
+
 function cashFlowValueForPeriod(
   candidates: FactCandidate[],
   multiplier: 1 | -1,
@@ -331,7 +397,12 @@ export function parseAaplCompanyStatements(
   const balanceCandidates = Object.fromEntries(
     Object.entries(BALANCE_SHEET_TAGS).map(([metric, tags]) => [
       metric,
-      candidatesForMetric(snapshot, tags, isInstantAnnualFact),
+      candidatesForMetric(
+        snapshot,
+        tags,
+        isInstantAnnualFact,
+        metric === 'noncurrentIntangibleAssets' ? 'aapl' : 'us-gaap',
+      ),
     ]),
   ) as Record<BalanceSheetMetric, FactCandidate[]>
   const cashFlowCandidates = Object.fromEntries(
@@ -382,6 +453,10 @@ export function parseAaplCompanyStatements(
       ),
       propertyPlantAndEquipment: balanceSheetValueForPeriod(
         balanceCandidates.propertyPlantAndEquipment,
+        periodEnd,
+      ),
+      noncurrentIntangibleAssets: noncurrentIntangibleValueForPeriod(
+        balanceCandidates,
         periodEnd,
       ),
       otherNoncurrentAssets: balanceSheetValueForPeriod(
