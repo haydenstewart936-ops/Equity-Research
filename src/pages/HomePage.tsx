@@ -49,7 +49,7 @@ type LiveSecSearchResult =
     }
   | { query: string; status: 'error'; message: string }
 
-type RecentFilingsMode = 'featured' | 'watchlist'
+type RecentFilingsMode = 'featured' | 'watchlist' | 'all-sec'
 
 async function fetchWatchlistRecentFilings(
   tickers: string[],
@@ -122,6 +122,14 @@ async function fetchRecentFilingsForMode(
 ): Promise<{ filings: SecRecentFiling[]; watchlistEmpty: boolean }> {
   if (mode === 'featured') {
     const response = await fetchSecRecentFilings({ signal })
+    return { filings: response.filings, watchlistEmpty: false }
+  }
+
+  if (mode === 'all-sec') {
+    const response = await fetchSecRecentFilings({
+      signal,
+      scope: 'market',
+    })
     return { filings: response.filings, watchlistEmpty: false }
   }
 
@@ -482,19 +490,58 @@ export function HomePage() {
               </ul>
             </section>
 
-            <RecentFilingsTable
-              filings={corporateFilings}
-              feedMode={filingsMode}
-              onFeedModeChange={(mode) => {
-                setFilingsMode(mode)
-                void loadRecentFilings(mode)
-              }}
-              onRetry={() => void loadRecentFilings(filingsMode)}
-              state={filingsState}
-              watchlistEmpty={
-                filingsMode === 'watchlist' && watchlistEmpty
-              }
-            />
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {filingsMode === 'all-sec' ? (
+                  <p className="text-xs text-ink-subtle">
+                    Latest public company filings across SEC EDGAR
+                  </p>
+                ) : null}
+                <div
+                  aria-label="Recent filings source"
+                  className="ml-auto inline-flex rounded-md border border-rule-strong bg-surface-subtle p-0.5 text-xs"
+                  role="group"
+                >
+                  {(
+                    ['featured', 'watchlist', 'all-sec'] as const
+                  ).map((mode) => {
+                    const isSelected = filingsMode === mode
+                    const label =
+                      mode === 'featured'
+                        ? 'Featured (5)'
+                        : mode === 'watchlist'
+                          ? 'Watchlist'
+                          : 'All SEC'
+                    return (
+                      <button
+                        aria-pressed={isSelected}
+                        className={`rounded px-2.5 py-1 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive ${
+                          isSelected
+                            ? 'bg-olive text-white shadow-sm'
+                            : 'text-ink-muted hover:text-ink'
+                        }`}
+                        key={mode}
+                        onClick={() => {
+                          setFilingsMode(mode)
+                          void loadRecentFilings(mode)
+                        }}
+                        type="button"
+                      >
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <RecentFilingsTable
+                filings={corporateFilings}
+                onRetry={() => void loadRecentFilings(filingsMode)}
+                state={filingsState}
+                watchlistEmpty={
+                  filingsMode === 'watchlist' && watchlistEmpty
+                }
+              />
+            </div>
           </div>
 
           <aside
