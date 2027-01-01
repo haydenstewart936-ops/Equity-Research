@@ -14,6 +14,119 @@ export interface SecMultiCompanyValue {
   source: SecMultiCompanySource | null
 }
 
+export interface SecMultiCompanyInstantSource {
+  tag: string
+  form: '10-K' | '10-K/A'
+  accessionNumber: string
+  filed: string
+  filingUrl: string
+  periodEnd: string
+}
+
+export interface SecMultiCompanyInstantValue {
+  value: number | null
+  unit: 'USD' | null
+  source: SecMultiCompanyInstantSource | null
+}
+
+export interface SecMultiCompanyDebtComponent {
+  name:
+    | 'shortTermBorrowings'
+    | 'debtCurrentIncludingLeases'
+    | 'longTermDebtCurrent'
+    | 'commercialPaper'
+    | 'longTermDebtNoncurrent'
+    | 'longTermDebtTotal'
+    | 'currentPortionDeduction'
+  value: number
+  source: SecMultiCompanyInstantSource
+}
+
+export interface SecMultiCompanyDebtValue extends SecMultiCompanyInstantValue {
+  components: SecMultiCompanyDebtComponent[]
+}
+
+export interface SecMultiCompanyAnnualBalanceSheet {
+  fiscalYear: number
+  periodEnd: string
+  cashAndCashEquivalents: SecMultiCompanyInstantValue
+  shortTermInvestments: SecMultiCompanyInstantValue
+  accountsReceivable: SecMultiCompanyInstantValue
+  inventory: SecMultiCompanyInstantValue
+  totalCurrentAssets: SecMultiCompanyInstantValue
+  propertyPlantAndEquipment: SecMultiCompanyInstantValue
+  goodwill: SecMultiCompanyInstantValue
+  intangibleAssets: SecMultiCompanyInstantValue
+  totalAssets: SecMultiCompanyInstantValue
+  accountsPayable: SecMultiCompanyInstantValue
+  shortTermDebt: SecMultiCompanyDebtValue
+  totalCurrentLiabilities: SecMultiCompanyInstantValue
+  longTermDebt: SecMultiCompanyDebtValue
+  totalLiabilities: SecMultiCompanyInstantValue
+  totalShareholdersEquity: SecMultiCompanyInstantValue
+}
+
+export interface SecMultiCompanyBalanceSheetResponse {
+  ticker: string
+  cik: string
+  companyName: string
+  years: SecMultiCompanyAnnualBalanceSheet[]
+}
+
+export interface SecMultiCompanyAnnualCashFlow {
+  fiscalYear: number
+  periodEnd: string
+  netIncome: SecMultiCompanyValue
+  depreciationAndAmortization: SecMultiCompanyValue
+  shareBasedCompensation: SecMultiCompanyValue
+  operatingCashFlow: SecMultiCompanyValue
+  capitalExpenditures: SecMultiCompanyValue
+  investingCashFlow: SecMultiCompanyValue
+  dividendsPaid: SecMultiCompanyValue
+  shareRepurchases: SecMultiCompanyValue
+  financingCashFlow: SecMultiCompanyValue
+  netChangeInCash: SecMultiCompanyValue
+}
+
+export interface SecMultiCompanyCashFlowResponse {
+  ticker: string
+  cik: string
+  companyName: string
+  years: SecMultiCompanyAnnualCashFlow[]
+}
+
+export interface SecMultiCompanyDilutedSharesValue {
+  value: number | null
+  unit: 'shares' | null
+  source: SecMultiCompanySource | null
+}
+
+export interface SecMultiCompanySharesOutstandingValue {
+  value: number | null
+  unit: 'shares' | null
+  source: SecMultiCompanyInstantSource | null
+}
+
+export interface SecMultiCompanyValuationInputsResponse {
+  ticker: string
+  cik: string
+  companyName: string
+  fiscalYear: number
+  periodEnd: string
+  revenue: SecMultiCompanyValue
+  operatingIncome: SecMultiCompanyValue
+  netIncome: SecMultiCompanyValue
+  operatingCashFlow: SecMultiCompanyValue
+  capitalExpenditures: SecMultiCompanyValue
+  depreciationAndAmortization: SecMultiCompanyValue
+  cashAndCashEquivalents: SecMultiCompanyInstantValue
+  shortTermInvestments: SecMultiCompanyInstantValue
+  shortTermDebt: SecMultiCompanyDebtValue
+  longTermDebt: SecMultiCompanyDebtValue
+  dilutedShares: SecMultiCompanyDilutedSharesValue
+  sharesOutstanding: SecMultiCompanySharesOutstandingValue
+}
+
 export interface SecMultiCompanyAnnualIncomeStatement {
   fiscalYear: number
   periodEnd: string
@@ -56,5 +169,6 @@ export interface SecMultiCompanyFactsSnapshot {
   entityName: string
   facts: {
     'us-gaap'?: Record<string, SecMultiCompanyFactConcept | undefined>
+    dei?: Record<string, SecMultiCompanyFactConcept | undefined>
   }
 }
