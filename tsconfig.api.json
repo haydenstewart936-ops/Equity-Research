@@ -25,6 +25,7 @@
     "src/lib/secCompanyStatements.ts",
     "src/lib/secMultiCompanyStatements.ts",
     "src/lib/secFilingsFeed.ts",
+    "src/lib/secMarketFilings.ts",
     "src/lib/marketQuote.ts",
     "src/lib/filingSummary.ts",
     "src/types/secMultiCompany.ts",

@@ -10,20 +10,50 @@ import {
   loadSecCompanyTickerDirectory,
   SecMultiCompanyRateLimitError,
 } from '../../src/lib/secMultiCompany.js'
+import {
+  loadSecMarketFilings,
+  SEC_MARKET_FILING_FORMS,
+  SecMarketFilingsRateLimitError,
+  type SecMarketFilingForm,
+} from '../../src/lib/secMarketFilings.js'
 import type {
   SecFilingsCompany,
 } from '../../src/lib/secFilingsFeed.js'
 import type { SecFilingsFeedResponse } from '../../src/types/secFilings.js'
 
-const SUCCESS_HEADERS = {
+const TICKER_SUCCESS_HEADERS = {
   'Cache-Control': 'public, max-age=0',
   'Vercel-CDN-Cache-Control':
     'max-age=1800, stale-while-revalidate=86400',
 }
 
+const MARKET_SUCCESS_HEADERS = {
+  'Cache-Control': 'public, max-age=0',
+  'Vercel-CDN-Cache-Control':
+    'max-age=900, stale-while-revalidate=3600',
+}
+
+type RecentFilingsScope = 'tickers' | 'market'
+
+function isMarketFilingForm(value: string): value is SecMarketFilingForm {
+  return SEC_MARKET_FILING_FORMS.some((form) => form === value)
+}
+
+function scopeFromQuery(url: URL): RecentFilingsScope | null {
+  const values = url.searchParams.getAll('scope')
+  if (values.length > 1) return null
+  const scope = values[0] ?? 'tickers'
+  return scope === 'tickers' || scope === 'market' ? scope : null
+}
+
 function tickersFromQuery(url: URL): string[] | null {
   for (const key of url.searchParams.keys()) {
-    if (key !== 'tickers') return null
+    if (key !== 'scope' && key !== 'tickers') return null
+  }
+
+  const scopeValues = url.searchParams.getAll('scope')
+  if (scopeValues.length > 1 || (scopeValues[0] && scopeValues[0] !== 'tickers')) {
+    return null
   }
 
   const values = url.searchParams.getAll('tickers')
@@ -49,6 +79,46 @@ function tickersFromQuery(url: URL): string[] | null {
   return new Set(normalized).size === normalized.length ? normalized : null
 }
 
+function marketOptionsFromQuery(
+  url: URL,
+):
+  | { form?: SecMarketFilingForm; limit: number }
+  | null {
+  for (const key of url.searchParams.keys()) {
+    if (key !== 'scope' && key !== 'form' && key !== 'limit') return null
+  }
+
+  const scopeValues = url.searchParams.getAll('scope')
+  const formValues = url.searchParams.getAll('form')
+  const limitValues = url.searchParams.getAll('limit')
+  if (
+    scopeValues.length !== 1 ||
+    scopeValues[0] !== 'market' ||
+    formValues.length > 1 ||
+    limitValues.length > 1
+  ) {
+    return null
+  }
+
+  const form = formValues[0]
+  if (form !== undefined && !isMarketFilingForm(form)) {
+    return null
+  }
+
+  const rawLimit = limitValues[0]
+  let limit = 40
+  if (rawLimit !== undefined) {
+    if (!/^[1-9]\d*$/.test(rawLimit)) return null
+    limit = Number(rawLimit)
+    if (!Number.isSafeInteger(limit) || limit > 100) return null
+  }
+
+  return {
+    ...(form === undefined ? {} : { form }),
+    limit,
+  }
+}
+
 export default {
   async fetch(request: Request): Promise<Response> {
     if (request.method !== 'GET') {
@@ -59,13 +129,29 @@ export default {
     }
 
     const url = new URL(request.url)
-    const tickers = tickersFromQuery(url)
-    if (!tickers) {
+    const scope = scopeFromQuery(url)
+    if (!scope) {
+      return Response.json(
+        { error: 'Invalid scope query parameter.' },
+        { status: 400, headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+
+    const tickers = scope === 'tickers' ? tickersFromQuery(url) : null
+    const marketOptions =
+      scope === 'market' ? marketOptionsFromQuery(url) : null
+    if (scope === 'tickers' && !tickers) {
       return Response.json(
         {
           error:
             'Provide one to six valid, comma-separated ticker symbols.',
         },
+        { status: 400, headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+    if (scope === 'market' && !marketOptions) {
+      return Response.json(
+        { error: 'Invalid form or limit query parameter.' },
         { status: 400, headers: { 'Cache-Control': 'no-store' } },
       )
     }
@@ -79,6 +165,32 @@ export default {
     }
 
     try {
+      if (scope === 'market' && marketOptions) {
+        const marketFilings = await loadSecMarketFilings(
+          userAgent,
+          marketOptions.form ? { form: marketOptions.form } : undefined,
+        )
+        const body: SecFilingsFeedResponse = {
+          filings: marketFilings
+            .filter(
+              (filing) =>
+                !marketOptions.form || filing.form === marketOptions.form,
+            )
+            .slice(0, marketOptions.limit),
+        }
+        return Response.json(body, { headers: MARKET_SUCCESS_HEADERS })
+      }
+
+      if (!tickers) {
+        return Response.json(
+          {
+            error:
+              'Provide one to six valid, comma-separated ticker symbols.',
+          },
+          { status: 400, headers: { 'Cache-Control': 'no-store' } },
+        )
+      }
+
       const directory = await loadSecCompanyTickerDirectory(userAgent)
       const companies: SecFilingsCompany[] = []
       const seenCiks = new Set<string>()
@@ -117,10 +229,11 @@ export default {
         )
         .slice(0, MAX_RECENT_FILINGS_RESULTS)
       const body: SecFilingsFeedResponse = { filings }
-      return Response.json(body, { headers: SUCCESS_HEADERS })
+      return Response.json(body, { headers: TICKER_SUCCESS_HEADERS })
     } catch (error) {
       if (
         error instanceof SecFilingsFeedRateLimitError ||
+        error instanceof SecMarketFilingsRateLimitError ||
         error instanceof SecMultiCompanyRateLimitError
       ) {
         return Response.json(
@@ -136,7 +249,12 @@ export default {
       }
 
       return Response.json(
-        { error: 'Unable to load SEC recent filings.' },
+        {
+          error:
+            scope === 'market'
+              ? 'Unable to load SEC market filings.'
+              : 'Unable to load SEC recent filings.',
+        },
         { status: 502, headers: { 'Cache-Control': 'no-store' } },
       )
     }
