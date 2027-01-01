@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createCachedFilingSummaryClient,
   extractFilingText,
+  FilingSummaryUpstreamError,
   GEMINI_GENERATE_CONTENT_URL,
   isAllowedSecFilingUrl,
 } from './filingSummary.js'
@@ -180,6 +181,87 @@ describe('createCachedFilingSummaryClient', () => {
     expect(String(downloadCappedFetch.mock.calls[1][1]?.body)).not.toContain(
       'abcdefghij',
     )
+  })
+
+  it.each(['json', ''])(
+    'parses Gemini JSON wrapped in a %s markdown fence',
+    async (language) => {
+      const fencedJson = `\`\`\`${language}\n${JSON.stringify({
+        summary: 'Revenue was $12 billion.',
+        keyPoints: ['Revenue: $12 billion.'],
+      })}\n\`\`\``
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(secHtml))
+        .mockResolvedValueOnce(
+          Response.json({
+            candidates: [{ content: { parts: [{ text: fencedJson }] } }],
+          }),
+        )
+      const load = createCachedFilingSummaryClient({ fetchImpl })
+
+      await expect(
+        load('contact@example.com', 'private-key', { filingUrl }),
+      ).resolves.toMatchObject({
+        summary: 'Revenue was $12 billion.',
+        keyPoints: ['Revenue: $12 billion.'],
+      })
+    },
+  )
+
+  it('reports safe SEC and Gemini stages with upstream HTTP status codes', async () => {
+    const secFailure = createCachedFilingSummaryClient({
+      fetchImpl: vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          new Response('private upstream body', { status: 403 }),
+        ),
+    })
+    const geminiFailure = createCachedFilingSummaryClient({
+      fetchImpl: vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(secHtml))
+        .mockResolvedValueOnce(
+          new Response('private upstream body', { status: 404 }),
+        ),
+    })
+
+    await expect(
+      secFailure('private SEC contact', 'private-gemini-key', { filingUrl }),
+    ).rejects.toMatchObject({
+      name: 'FilingSummaryUpstreamError',
+      stage: 'sec',
+      message: 'SEC filing request failed (HTTP 403).',
+    } satisfies Partial<FilingSummaryUpstreamError>)
+    await expect(
+      geminiFailure('private SEC contact', 'private-gemini-key', {
+        filingUrl,
+      }),
+    ).rejects.toMatchObject({
+      name: 'FilingSummaryUpstreamError',
+      stage: 'gemini',
+      message: 'Gemini summary request failed (HTTP 404).',
+    } satisfies Partial<FilingSummaryUpstreamError>)
+  })
+
+  it('reports invalid Gemini summary JSON as a typed Gemini error', async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(secHtml))
+      .mockResolvedValueOnce(
+        Response.json({
+          candidates: [{ content: { parts: [{ text: 'not JSON' }] } }],
+        }),
+      )
+    const load = createCachedFilingSummaryClient({ fetchImpl })
+
+    await expect(
+      load('contact@example.com', 'private-key', { filingUrl }),
+    ).rejects.toMatchObject({
+      name: 'FilingSummaryUpstreamError',
+      stage: 'gemini',
+      message: 'Gemini returned invalid summary JSON.',
+    } satisfies Partial<FilingSummaryUpstreamError>)
   })
 
   it('reports provider rate limits with Retry-After', async () => {

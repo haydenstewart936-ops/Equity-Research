@@ -206,16 +206,56 @@ describe('POST /api/sec/summarize-filing', () => {
     expect(await response.text()).not.toContain(geminiKey)
   })
 
-  it('returns sanitized 502 responses without leaking the API key', async () => {
+  it.each([
+    {
+      stage: 'SEC',
+      expectedMessage: 'SEC filing request failed (HTTP 403).',
+      options: {
+        filingResponse: () =>
+          new Response('private upstream body', { status: 403 }),
+      },
+    },
+    {
+      stage: 'Gemini',
+      expectedMessage: 'Gemini summary request failed (HTTP 404).',
+      options: {
+        geminiResponse: () =>
+          new Response('private upstream body', { status: 404 }),
+      },
+    },
+  ])('returns a safe $stage HTTP failure message', async ({
+    expectedMessage,
+    options,
+  }) => {
+    vi.stubEnv('GEMINI_API_KEY', geminiKey)
+    vi.stubEnv('SEC_USER_AGENT', secUserAgent)
+    const { fetchImpl } = providerFetch(options)
+    const handler = await importHandler(fetchImpl)
+    const response = await handler.fetch(postSummary())
+    const output = await response.text()
+
+    expect(response.status).toBe(502)
+    expect(JSON.parse(output)).toEqual({ error: expectedMessage })
+    expect(output).not.toContain(geminiKey)
+    expect(output).not.toContain(secUserAgent)
+    expect(output).not.toContain('private upstream body')
+  })
+
+  it('sanitizes network failures without leaking credentials', async () => {
     vi.stubEnv('GEMINI_API_KEY', geminiKey)
     vi.stubEnv('SEC_USER_AGENT', secUserAgent)
     const { fetchImpl } = providerFetch({
-      rejectWith: new Error(geminiKey),
+      rejectWith: new Error(`${geminiKey} ${secUserAgent}`),
     })
     const handler = await importHandler(fetchImpl)
     const response = await handler.fetch(postSummary())
+    const output = await response.text()
 
     expect(response.status).toBe(502)
-    expect(await response.text()).not.toContain(geminiKey)
+    expect(JSON.parse(output)).toEqual({
+      error: 'SEC filing request failed.',
+    })
+    expect(output).not.toContain(geminiKey)
+    expect(output).not.toContain(secUserAgent)
   })
 })
