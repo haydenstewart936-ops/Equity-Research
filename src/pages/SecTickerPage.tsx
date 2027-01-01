@@ -382,6 +382,9 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
     const controller = new AbortController()
     controllersRef.current.income = controller
 
+    const valuationController = new AbortController()
+    controllersRef.current.dcf = valuationController
+
     const quoteController = new AbortController()
     quoteControllerRef.current = quoteController
 
@@ -429,8 +432,32 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
       }
     }
 
+    async function loadInitialValuationInputs() {
+      try {
+        const data = await fetchSecCompanyValuationInputs(ticker, {
+          signal: valuationController.signal,
+        })
+        if (active) {
+          setValuationInputsResult({ ticker, status: 'success', data })
+        }
+      } catch (error) {
+        if (
+          !active ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          return
+        }
+        setValuationInputsResult(toTickerLoadFailure(ticker, error))
+      } finally {
+        if (controllersRef.current.dcf === valuationController) {
+          delete controllersRef.current.dcf
+        }
+      }
+    }
+
     void loadInitialIncome()
     void loadInitialQuote()
+    void loadInitialValuationInputs()
 
     return () => {
       active = false
