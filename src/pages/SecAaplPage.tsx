@@ -5,7 +5,7 @@ import { SecCashFlowChart } from '../components/SecCashFlowChart'
 import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import { SecStatementTable } from '../components/SecStatementTable'
-import { ResearchNotesCard } from '../components/ResearchNotesCard'
+import { ResearchNotesDrawer } from '../components/ResearchNotesDrawer'
 import { WatchlistButton } from '../components/WatchlistButton'
 import {
   fetchAaplIncomeStatement,
@@ -203,6 +203,7 @@ function toFailureState(error: unknown): Exclude<
 export function SecAaplPage() {
   const [activeTab, setActiveTab] = useState<PageTabId>('income')
   const [unit, setUnit] = useState<SecDisplayUnit>('billions')
+  const [notesOpen, setNotesOpen] = useState(false)
   const [incomeState, setIncomeState] = useState<
     LoadState<SecAaplIncomeStatementResponse>
   >({ status: 'loading' })
@@ -365,11 +366,22 @@ export function SecAaplPage() {
               </p>
             </div>
             <div className="flex flex-col items-start gap-2 sm:items-end">
-              <WatchlistButton
-                cik="0000320193"
-                companyName={companyName}
-                ticker="AAPL"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <WatchlistButton
+                  cik="0000320193"
+                  companyName={companyName}
+                  ticker="AAPL"
+                />
+                <button
+                  aria-expanded={notesOpen}
+                  aria-haspopup="dialog"
+                  className="rounded-md border border-rule-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-olive hover:text-olive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+                  onClick={() => setNotesOpen(true)}
+                  type="button"
+                >
+                  Notes
+                </button>
+              </div>
               <span className="rounded-md bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">
                 SEC EDGAR filing data
               </span>
@@ -528,9 +540,12 @@ export function SecAaplPage() {
           </div>
         </section>
 
-        <div className="mt-4">
-          <ResearchNotesCard ticker="AAPL" />
-        </div>
+        <ResearchNotesDrawer
+          companyName={companyName}
+          onClose={() => setNotesOpen(false)}
+          open={notesOpen}
+          ticker="AAPL"
+        />
       </div>
     </main>
   )
