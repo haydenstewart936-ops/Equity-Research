@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  buildGeminiGenerateContentUrl,
   createCachedFilingSummaryClient,
+  DEFAULT_FILING_SUMMARY_MODEL,
   extractFilingText,
   FilingSummaryUpstreamError,
   GEMINI_GENERATE_CONTENT_URL,
   isAllowedSecFilingUrl,
+  resolveGeminiModel,
 } from './filingSummary.js'
 
 const filingUrl =
@@ -75,6 +78,31 @@ describe('extractFilingText', () => {
   })
 })
 
+describe('resolveGeminiModel and buildGeminiGenerateContentUrl', () => {
+  it('defaults to gemini-3.5-flash-lite when unset or blank', () => {
+    expect(resolveGeminiModel()).toBe('gemini-3.5-flash-lite')
+    expect(resolveGeminiModel('   ')).toBe('gemini-3.5-flash-lite')
+    expect(GEMINI_GENERATE_CONTENT_URL).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+    )
+  })
+
+  it('accepts valid override model IDs and rejects invalid characters', () => {
+    expect(resolveGeminiModel('  gemini-3.5-pro_exp.1  ')).toBe(
+      'gemini-3.5-pro_exp.1',
+    )
+    expect(buildGeminiGenerateContentUrl('gemini-3.5-flash')).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent',
+    )
+    expect(() => resolveGeminiModel('gemini/../../bad')).toThrow(
+      'Invalid GEMINI_MODEL configuration.',
+    )
+    expect(() => resolveGeminiModel('gemini model?x=1')).toThrow(
+      'Invalid GEMINI_MODEL configuration.',
+    )
+  })
+})
+
 describe('createCachedFilingSummaryClient', () => {
   it('fetches SEC text and Gemini JSON with private credentials, then caches and coalesces', async () => {
     let now = 1_767_225_600_000
@@ -97,7 +125,7 @@ describe('createCachedFilingSummaryClient', () => {
       filingUrl,
       summary: 'Revenue was $12 billion.',
       keyPoints: ['Revenue: $12 billion.'],
-      model: 'gemini-2.5-flash',
+      model: DEFAULT_FILING_SUMMARY_MODEL,
       source: 'gemini',
       truncated: false,
       generatedAt: '2026-01-01T00:00:00.000Z',
@@ -300,5 +328,32 @@ describe('createCachedFilingSummaryClient', () => {
     await expect(
       malformedGemini('contact@example.com', secret, { filingUrl }),
     ).rejects.toThrow('Gemini returned invalid response JSON.')
+  })
+
+  it('uses an overridden model ID in the endpoint URL, response, and cache key', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      if (String(input) === filingUrl) return new Response(secHtml)
+      return Response.json(geminiJson)
+    })
+    const load = createCachedFilingSummaryClient({ fetchImpl })
+
+    const custom = await load(
+      'contact@example.com',
+      'private-key',
+      { filingUrl },
+      'gemini-3.5-flash',
+    )
+    expect(custom.model).toBe('gemini-3.5-flash')
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      2,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent',
+      expect.any(Object),
+    )
+
+    const defaultRes = await load('contact@example.com', 'private-key', {
+      filingUrl,
+    })
+    expect(defaultRes.model).toBe('gemini-3.5-flash-lite')
+    expect(fetchImpl).toHaveBeenCalledTimes(4)
   })
 })

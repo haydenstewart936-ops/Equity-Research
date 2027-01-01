@@ -3,9 +3,28 @@ import type {
   FilingSummaryResponse,
 } from '../types/filingSummary.js'
 
-export const GEMINI_GENERATE_CONTENT_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
-export const FILING_SUMMARY_MODEL = 'gemini-2.5-flash'
+export const DEFAULT_FILING_SUMMARY_MODEL = 'gemini-3.5-flash-lite'
+export const FILING_SUMMARY_MODEL = DEFAULT_FILING_SUMMARY_MODEL
+
+const GEMINI_MODEL_PATTERN = /^[A-Za-z0-9._-]+$/
+
+export function resolveGeminiModel(rawModel?: string): string {
+  const trimmed = rawModel?.trim()
+  if (!trimmed) return DEFAULT_FILING_SUMMARY_MODEL
+  if (!GEMINI_MODEL_PATTERN.test(trimmed)) {
+    throw new Error('Invalid GEMINI_MODEL configuration.')
+  }
+  return trimmed
+}
+
+export function buildGeminiGenerateContentUrl(model: string): string {
+  const resolved = resolveGeminiModel(model)
+  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(resolved)}:generateContent`
+}
+
+export const GEMINI_GENERATE_CONTENT_URL = buildGeminiGenerateContentUrl(
+  DEFAULT_FILING_SUMMARY_MODEL,
+)
 
 const DEFAULT_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 const DEFAULT_RETRY_AFTER_SECONDS = 5
@@ -22,6 +41,7 @@ export interface FilingSummaryClientOptions {
   maxCacheEntries?: number
   maxDownloadBytes?: number
   maxTextChars?: number
+  model?: string
 }
 
 export class FilingSummaryUpstreamError extends Error {
@@ -337,6 +357,7 @@ async function requestFilingText(
 async function requestGeminiSummary(
   fetchImpl: typeof fetch,
   apiKey: string,
+  model: string,
   filingText: string,
   now: () => number,
 ): Promise<{ summary: string; keyPoints: string[] }> {
@@ -349,9 +370,11 @@ async function requestGeminiSummary(
     `FILING_TEXT_JSON: ${JSON.stringify(filingText)}`,
   ].join('\n')
 
+  const endpointUrl = buildGeminiGenerateContentUrl(model)
+
   let response: Response
   try {
-    response = await fetchImpl(GEMINI_GENERATE_CONTENT_URL, {
+    response = await fetchImpl(endpointUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -397,6 +420,7 @@ export function createCachedFilingSummaryClient(
   userAgent: string,
   apiKey: string,
   request: FilingSummaryRequest,
+  model?: string,
 ) => Promise<FilingSummaryResponse> {
   const fetchImpl = options.fetchImpl ?? fetch
   const now = options.now ?? Date.now
@@ -414,6 +438,7 @@ export function createCachedFilingSummaryClient(
     rawUserAgent: string,
     rawApiKey: string,
     request: FilingSummaryRequest,
+    rawModel?: string,
   ): Promise<FilingSummaryResponse> => {
     const userAgent = rawUserAgent.trim()
     const apiKey = rawApiKey.trim()
@@ -423,12 +448,14 @@ export function createCachedFilingSummaryClient(
       throw new Error('Invalid SEC filing URL.')
     }
 
+    const model = resolveGeminiModel(rawModel ?? options.model)
     const filingUrl = new URL(request.filingUrl).toString()
-    const cached = cache.get(filingUrl)
+    const cacheKey = `${model}\0${filingUrl}`
+    const cached = cache.get(cacheKey)
     if (cached && cached.expiresAt > now()) return cached.value
-    if (cached) cache.delete(filingUrl)
+    if (cached) cache.delete(cacheKey)
 
-    const inFlight = pending.get(filingUrl)
+    const inFlight = pending.get(cacheKey)
     if (inFlight) return inFlight
 
     const current = (async () => {
@@ -454,28 +481,29 @@ export function createCachedFilingSummaryClient(
       const generated = await requestGeminiSummary(
         fetchImpl,
         apiKey,
+        model,
         extracted.text,
         now,
       )
       const result: FilingSummaryResponse = {
         filingUrl,
         ...generated,
-        model: FILING_SUMMARY_MODEL,
+        model,
         generatedAt: new Date(now()).toISOString(),
         source: 'gemini',
         truncated: extracted.truncated,
       }
 
-      cache.set(filingUrl, { value: result, expiresAt: now() + cacheTtlMs })
+      cache.set(cacheKey, { value: result, expiresAt: now() + cacheTtlMs })
       while (cache.size > maxCacheEntries) {
         const oldest = cache.keys().next().value
         if (oldest === undefined) break
         cache.delete(oldest)
       }
       return result
-    })().finally(() => pending.delete(filingUrl))
+    })().finally(() => pending.delete(cacheKey))
 
-    pending.set(filingUrl, current)
+    pending.set(cacheKey, current)
     return current
   }
 }
@@ -486,6 +514,7 @@ export function loadFilingSummary(
   userAgent: string,
   apiKey: string,
   request: FilingSummaryRequest,
+  model?: string,
 ): Promise<FilingSummaryResponse> {
-  return defaultLoadFilingSummary(userAgent, apiKey, request)
+  return defaultLoadFilingSummary(userAgent, apiKey, request, model)
 }

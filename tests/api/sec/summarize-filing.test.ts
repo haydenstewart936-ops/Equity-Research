@@ -100,14 +100,14 @@ describe('POST /api/sec/summarize-filing', () => {
       filingUrl,
       summary: 'Revenue was $12 billion.',
       keyPoints: ['Revenue: $12 billion.'],
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       source: 'gemini',
       truncated: false,
     })
     expect(new Date(body.generatedAt).toISOString()).toBe(body.generatedAt)
     expect(calls.map((call) => call.url)).toEqual([
       filingUrl,
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
     ])
     expect(calls.map((call) => call.url).join(' ')).not.toContain(geminiKey)
     expect(calls[0].init?.headers).toMatchObject({
@@ -257,5 +257,31 @@ describe('POST /api/sec/summarize-filing', () => {
     })
     expect(output).not.toContain(geminiKey)
     expect(output).not.toContain(secUserAgent)
+  })
+
+  it('uses a valid GEMINI_MODEL override and rejects invalid overrides cleanly', async () => {
+    vi.stubEnv('GEMINI_API_KEY', geminiKey)
+    vi.stubEnv('SEC_USER_AGENT', secUserAgent)
+    vi.stubEnv('GEMINI_MODEL', 'gemini-3.5-flash')
+    const { fetchImpl, calls } = providerFetch()
+    const handler = await importHandler(fetchImpl)
+    const response = await handler.fetch(postSummary())
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.model).toBe('gemini-3.5-flash')
+    expect(calls[1].url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent',
+    )
+
+    vi.stubEnv('GEMINI_MODEL', 'bad/model?key=x')
+    const badFetch = providerFetch()
+    const badHandler = await importHandler(badFetch.fetchImpl)
+    const badResponse = await badHandler.fetch(postSummary())
+    expect(badResponse.status).toBe(500)
+    expect(await badResponse.json()).toEqual({
+      error: 'Server configuration has an invalid GEMINI_MODEL.',
+    })
+    expect(badFetch.fetchImpl).not.toHaveBeenCalled()
   })
 })
