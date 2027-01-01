@@ -46,7 +46,7 @@ describe('multi-company SEC statement parsers', () => {
     expect(fiscal2025?.longTermDebt.value).toBe(78_328_000_000)
   })
 
-  it('uses a short-term debt aggregate instead of adding overlapping components', () => {
+  it('uses DebtCurrent as a current debt and lease total instead of adding components', () => {
     const changed = structuredClone(savedAaplSnapshot)
     const concepts = changed.facts['us-gaap']
     const commercialPaperFact =
@@ -57,7 +57,7 @@ describe('multi-company SEC statement parsers', () => {
       throw new Error('Apple commercial paper fixture missing.')
     }
 
-    concepts!.ShortTermDebtCurrent = {
+    concepts!.DebtCurrent = {
       units: {
         USD: [
           {
@@ -83,9 +83,9 @@ describe('multi-company SEC statement parsers', () => {
       value: 20_329_000_000,
       components: [
         {
-          name: 'shortTermDebtCurrent',
+          name: 'debtCurrentIncludingLeases',
           value: 20_329_000_000,
-          source: { tag: 'ShortTermDebtCurrent' },
+          source: { tag: 'DebtCurrent' },
         },
       ],
     })

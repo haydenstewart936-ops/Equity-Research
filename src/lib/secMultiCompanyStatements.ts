@@ -69,7 +69,7 @@ const BALANCE_SHEET_TAGS = {
 } as const
 
 const DEBT_TAGS = {
-  shortTermDebtCurrent: ['ShortTermDebtCurrent'],
+  debtCurrent: ['DebtCurrent'],
   shortTermBorrowings: ['ShortTermBorrowings'],
   longTermDebtCurrent: ['LongTermDebtCurrent'],
   commercialPaper: ['CommercialPaper'],
@@ -142,7 +142,7 @@ type CashFlowMetric = Exclude<
 >
 
 interface BalanceCandidates extends Record<BalanceMetric, FactCandidate[]> {
-  shortTermDebtCurrent: FactCandidate[]
+  debtCurrent: FactCandidate[]
   shortTermBorrowings: FactCandidate[]
   longTermDebtCurrent: FactCandidate[]
   commercialPaper: FactCandidate[]
@@ -396,13 +396,10 @@ function shortTermDebtValueForPeriod(
   periodEnd: string,
   cik: string,
 ): SecMultiCompanyDebtValue {
-  const shortTermDebtCurrent = latestFiledCandidate(
-    candidates.shortTermDebtCurrent,
-    periodEnd,
-  )
-  if (shortTermDebtCurrent) {
+  const debtCurrent = latestFiledCandidate(candidates.debtCurrent, periodEnd)
+  if (debtCurrent) {
     return debtValue([
-      debtComponent('shortTermDebtCurrent', shortTermDebtCurrent, cik),
+      debtComponent('debtCurrentIncludingLeases', debtCurrent, cik),
     ])
   }
 
@@ -569,9 +566,9 @@ function balanceCandidates(
       'USD',
       'instant',
     ),
-    shortTermDebtCurrent: candidatesForMetric(
+    debtCurrent: candidatesForMetric(
       snapshot,
-      DEBT_TAGS.shortTermDebtCurrent,
+      DEBT_TAGS.debtCurrent,
       'USD',
       'instant',
     ),

@@ -32,7 +32,7 @@ export interface SecMultiCompanyInstantValue {
 export interface SecMultiCompanyDebtComponent {
   name:
     | 'shortTermBorrowings'
-    | 'shortTermDebtCurrent'
+    | 'debtCurrentIncludingLeases'
     | 'longTermDebtCurrent'
     | 'commercialPaper'
     | 'longTermDebtNoncurrent'
