@@ -9,6 +9,7 @@ import { CompanyPage } from './pages/CompanyPage'
 import { ComparePage } from './pages/ComparePage'
 import { HomePage } from './pages/HomePage'
 import { SecAaplPage } from './pages/SecAaplPage'
+import { SecTickerPage } from './pages/SecTickerPage'
 
 function LoadingMessage() {
   return (
@@ -51,6 +52,7 @@ const router = createBrowserRouter([
       },
       { path: '/compare', element: <ComparePage /> },
       { path: '/sec/AAPL', element: <SecAaplPage /> },
+      { path: '/sec/:ticker', element: <SecTickerPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
