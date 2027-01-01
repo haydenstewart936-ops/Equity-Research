@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
+import {
+  SecMultiCompanyBalanceSheetChart,
+  SecMultiCompanyCashFlowChart,
+} from '../components/SecMultiCompanyCharts'
 import { SecStatementTable } from '../components/SecStatementTable'
 import {
   SecFetchError,
@@ -85,14 +89,14 @@ const TAB_CONFIG: ReadonlyArray<{
 function LoadingSkeleton({ ticker, label }: { ticker: string; label: string }) {
   return (
     <div aria-live="polite" className="space-y-4" role="status">
-      <p className="text-sm font-medium text-slate-700">
+      <p className="text-sm font-medium text-ink-muted">
         Loading SEC EDGAR {label} data for {ticker}…
       </p>
-      <div className="animate-pulse space-y-3 rounded-lg border border-slate-200 p-4">
-        <div className="h-5 w-1/3 rounded bg-slate-200" />
-        <div className="h-10 w-full rounded bg-slate-100" />
-        <div className="h-10 w-full rounded bg-slate-100" />
-        <div className="h-10 w-full rounded bg-slate-100" />
+      <div className="animate-pulse space-y-3 rounded-lg border border-rule p-4">
+        <div className="h-5 w-1/3 rounded bg-olive-soft" />
+        <div className="h-10 w-full rounded bg-surface-subtle" />
+        <div className="h-10 w-full rounded bg-surface-subtle" />
+        <div className="h-10 w-full rounded bg-surface-subtle" />
       </div>
     </div>
   )
@@ -547,29 +551,41 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
             {activeTab === 'balance' &&
               balanceResult?.ticker === ticker &&
               balanceResult.status === 'success' && (
-                <SecStatementTable
-                  missingValueLabel="N/A"
-                  onUnitChange={setUnit}
-                  statement={mapSecMultiCompanyBalanceSheet(
-                    balanceResult.data,
-                    unit,
-                  )}
-                  unit={unit}
-                />
+                <div className="space-y-6">
+                  <SecStatementTable
+                    missingValueLabel="N/A"
+                    onUnitChange={setUnit}
+                    statement={mapSecMultiCompanyBalanceSheet(
+                      balanceResult.data,
+                      unit,
+                    )}
+                    unit={unit}
+                  />
+                  <SecMultiCompanyBalanceSheetChart
+                    data={balanceResult.data}
+                    unit={unit}
+                  />
+                </div>
               )}
 
             {activeTab === 'cashFlow' &&
               cashFlowResult?.ticker === ticker &&
               cashFlowResult.status === 'success' && (
-                <SecStatementTable
-                  missingValueLabel="N/A"
-                  onUnitChange={setUnit}
-                  statement={mapSecMultiCompanyCashFlow(
-                    cashFlowResult.data,
-                    unit,
-                  )}
-                  unit={unit}
-                />
+                <div className="space-y-6">
+                  <SecStatementTable
+                    missingValueLabel="N/A"
+                    onUnitChange={setUnit}
+                    statement={mapSecMultiCompanyCashFlow(
+                      cashFlowResult.data,
+                      unit,
+                    )}
+                    unit={unit}
+                  />
+                  <SecMultiCompanyCashFlowChart
+                    data={cashFlowResult.data}
+                    unit={unit}
+                  />
+                </div>
               )}
 
             {activeTab === 'dcf' &&
