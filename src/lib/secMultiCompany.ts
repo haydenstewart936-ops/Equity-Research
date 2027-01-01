@@ -2,6 +2,8 @@ import { createSecTickerLookup, normalizeTicker } from './secTickerLookup.js'
 import type {
   SecMultiCompanyFact,
   SecMultiCompanyFactsSnapshot,
+  SecMultiCompanyDcfEligibility,
+  SecMultiCompanyIndustry,
   SecMultiCompanyIncomeStatementResponse,
   SecMultiCompanySource,
   SecMultiCompanyValue,
@@ -12,6 +14,8 @@ export const SEC_COMPANY_TICKERS_URL =
   'https://www.sec.gov/files/company_tickers.json'
 export const SEC_COMPANY_FACTS_BASE_URL =
   'https://data.sec.gov/api/xbrl/companyfacts/CIK'
+export const SEC_COMPANY_SUBMISSIONS_BASE_URL =
+  'https://data.sec.gov/submissions/CIK'
 
 const ANNUAL_MIN_DURATION_DAYS = 330
 const ANNUAL_MAX_DURATION_DAYS = 400
@@ -29,6 +33,12 @@ interface SecCompanyTickerRow {
 export interface SecCompanyTickerDirectory {
   companies: SecCompanyTickerRow[]
   lookup(ticker: unknown): SecCompanyTickerRow | null
+}
+
+export interface SecCompanySubmissions {
+  cik: string
+  sicCode: string | null
+  sicDescription: string | null
 }
 
 export class SecMultiCompanyRateLimitError extends Error {
@@ -112,6 +122,57 @@ export function parseSecCompanyTickerDirectory(
       return alias ? { ...alias, ticker: normalized } : null
     },
   }
+}
+
+export function classifySecCompanySic(
+  sicCode: string | null,
+): SecMultiCompanyDcfEligibility {
+  if (!sicCode || !/^\d{4}$/.test(sicCode)) return 'unknown'
+  const sic = Number(sicCode)
+  if (sic === 6798) return 'reit'
+  if (sic >= 6000 && sic <= 6199) return 'bank'
+  if (sic >= 6300 && sic <= 6399) return 'insurer'
+  return 'eligible'
+}
+
+export function industryFromSecCompanySubmissions(
+  submissions: SecCompanySubmissions,
+): SecMultiCompanyIndustry {
+  return {
+    sicCode: submissions.sicCode,
+    sicDescription: submissions.sicDescription,
+    dcfEligibility: classifySecCompanySic(submissions.sicCode),
+  }
+}
+
+export function parseSecCompanySubmissions(
+  input: unknown,
+  expectedCik: string,
+): SecCompanySubmissions {
+  const normalizedCik = normalizeCik(expectedCik)
+  if (
+    !normalizedCik ||
+    !isRecord(input) ||
+    normalizeCik(input.cik) !== normalizedCik
+  ) {
+    throw new Error('SEC returned invalid company submissions.')
+  }
+
+  const sicCode =
+    typeof input.sic === 'string' && /^\d{4}$/.test(input.sic.trim())
+      ? input.sic.trim()
+      : typeof input.sic === 'number' &&
+          Number.isInteger(input.sic) &&
+          input.sic >= 0 &&
+          input.sic <= 9999
+        ? String(input.sic).padStart(4, '0')
+        : null
+  const sicDescription =
+    typeof input.sicDescription === 'string' && input.sicDescription.trim()
+      ? input.sicDescription.trim()
+      : null
+
+  return { cik: normalizedCik, sicCode, sicDescription }
 }
 
 function normalizeSearchQuery(query: unknown): string | null {
@@ -198,8 +259,13 @@ export function createCachedSecMultiCompanyClient(
     string,
     { expiresAt: number; value: SecMultiCompanyFactsSnapshot }
   >()
+  const submissionsCache = new Map<
+    string,
+    { expiresAt: number; value: SecCompanySubmissions }
+  >()
   let directoryPending: Promise<SecCompanyTickerDirectory> | null = null
   const factsPending = new Map<string, Promise<SecMultiCompanyFactsSnapshot>>()
+  const submissionsPending = new Map<string, Promise<SecCompanySubmissions>>()
   let nextRequestAt = 0
   let cooldownUntil = 0
   let requestQueue: Promise<void> = Promise.resolve()
@@ -305,12 +371,44 @@ export function createCachedSecMultiCompanyClient(
     return current
   }
 
-  return { loadTickerDirectory, loadCompanyFacts }
+  async function loadCompanySubmissions(
+    userAgent: string,
+    cik: string,
+  ): Promise<SecCompanySubmissions> {
+    const normalizedCik = normalizeCik(cik)
+    if (!normalizedCik) throw new Error('Invalid CIK.')
+    checkCooldown()
+    const cached = submissionsCache.get(normalizedCik)
+    if (cached && cached.expiresAt > now()) return cached.value
+    const pending = submissionsPending.get(normalizedCik)
+    if (pending) return pending
+
+    const url = `${SEC_COMPANY_SUBMISSIONS_BASE_URL}${normalizedCik}.json`
+    const current = requestJson(url, userAgent)
+      .then((value) => parseSecCompanySubmissions(value, normalizedCik))
+      .then((value) => {
+        submissionsCache.set(normalizedCik, {
+          value,
+          expiresAt: now() + cacheTtlMs,
+        })
+        if (submissionsCache.size > MAX_FACTS_CACHE_ENTRIES) {
+          const oldest = submissionsCache.keys().next().value
+          if (oldest) submissionsCache.delete(oldest)
+        }
+        return value
+      })
+      .finally(() => submissionsPending.delete(normalizedCik))
+    submissionsPending.set(normalizedCik, current)
+    return current
+  }
+
+  return { loadTickerDirectory, loadCompanyFacts, loadCompanySubmissions }
 }
 
 const defaultClient = createCachedSecMultiCompanyClient()
 export const loadSecCompanyTickerDirectory = defaultClient.loadTickerDirectory
 export const loadSecCompanyFacts = defaultClient.loadCompanyFacts
+export const loadSecCompanySubmissions = defaultClient.loadCompanySubmissions
 
 interface FactCandidate {
   tag: string

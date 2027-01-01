@@ -512,6 +512,7 @@ export function SecAaplPage() {
                 balanceSheet={balanceState.data}
                 cashFlow={cashFlowState.data}
                 incomeStatement={incomeState.data}
+                kind="apple"
               />
             )}
           </div>

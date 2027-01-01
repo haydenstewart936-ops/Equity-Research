@@ -1,6 +1,8 @@
 import { normalizeTicker } from '../../../src/lib/secTickerLookup.js'
 import {
+  industryFromSecCompanySubmissions,
   loadSecCompanyFacts,
+  loadSecCompanySubmissions,
   loadSecCompanyTickerDirectory,
   SecMultiCompanyRateLimitError,
 } from '../../../src/lib/secMultiCompany.js'
@@ -68,13 +70,22 @@ export default {
         )
       }
 
-      const facts = await loadSecCompanyFacts(userAgent, company.cik)
+      const [facts, submissions] = await Promise.all([
+        loadSecCompanyFacts(userAgent, company.cik),
+        loadSecCompanySubmissions(userAgent, company.cik),
+      ])
       const valuationInputs = parseSecMultiCompanyValuationInputs(
         facts,
         ticker,
         company.cik,
       )
-      return Response.json(valuationInputs, { headers: SUCCESS_HEADERS })
+      return Response.json(
+        {
+          ...valuationInputs,
+          industry: industryFromSecCompanySubmissions(submissions),
+        },
+        { headers: SUCCESS_HEADERS },
+      )
     } catch (error) {
       if (error instanceof SecMultiCompanyRateLimitError) {
         return Response.json(

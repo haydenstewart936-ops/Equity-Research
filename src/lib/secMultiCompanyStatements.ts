@@ -20,6 +20,19 @@ const ANNUAL_MIN_DURATION_DAYS = 330
 const ANNUAL_MAX_DURATION_DAYS = 400
 const MAX_DEI_SHARE_DATE_LAG_DAYS = 90
 const ANNUAL_FORMS = ['10-K', '10-K/A'] as const
+const VALUATION_INSTANT_TAGS = {
+  noncurrentMarketableSecurities: [
+    'MarketableSecuritiesNoncurrent',
+    'AvailableForSaleSecuritiesDebtSecuritiesNoncurrent',
+  ],
+} as const
+const VALUATION_DURATION_TAGS = {
+  incomeBeforeTaxes: [
+    'IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest',
+    'IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments',
+  ],
+  incomeTaxExpense: ['IncomeTaxExpenseBenefit'],
+} as const
 
 type AnnualForm = (typeof ANNUAL_FORMS)[number]
 type ValidAnnualFact = SecMultiCompanyFact & {
@@ -783,6 +796,24 @@ export function parseSecMultiCompanyValuationInputs(
     'instant',
     'dei',
   )
+  const noncurrentMarketableSecurities = candidatesForMetric(
+    snapshot,
+    VALUATION_INSTANT_TAGS.noncurrentMarketableSecurities,
+    'USD',
+    'instant',
+  )
+  const incomeBeforeTaxes = candidatesForMetric(
+    snapshot,
+    VALUATION_DURATION_TAGS.incomeBeforeTaxes,
+    'USD',
+    'duration',
+  )
+  const incomeTaxExpense = candidatesForMetric(
+    snapshot,
+    VALUATION_DURATION_TAGS.incomeTaxExpense,
+    'USD',
+    'duration',
+  )
   const periodEnd = latestPeriodEnd([
     ...Object.values(balance),
     ...Object.values(cashFlow),
@@ -828,18 +859,38 @@ export function parseSecMultiCompanyValuationInputs(
     ...identity,
     fiscalYear: Number(periodEnd.slice(0, 4)),
     periodEnd,
+    industry: {
+      sicCode: null,
+      sicDescription: null,
+      dcfEligibility: 'unknown',
+    },
     revenue: incomeYear?.revenue ?? { value: null, unit: null, source: null },
     operatingIncome: incomeYear?.operatingIncome ?? {
       value: null,
       unit: null,
       source: null,
     },
+    incomeBeforeTaxes: durationValueForPeriod(
+      incomeBeforeTaxes,
+      periodEnd,
+      identity.cik,
+    ),
+    incomeTaxExpense: durationValueForPeriod(
+      incomeTaxExpense,
+      periodEnd,
+      identity.cik,
+    ),
     netIncome: incomeYear?.netIncome ?? { value: null, unit: null, source: null },
     operatingCashFlow: flow('operatingCashFlow'),
     capitalExpenditures: flow('capitalExpenditures'),
     depreciationAndAmortization: flow('depreciationAndAmortization'),
     cashAndCashEquivalents: balanceValue('cashAndCashEquivalents'),
     shortTermInvestments: balanceValue('shortTermInvestments'),
+    noncurrentMarketableSecurities: instantValueForPeriod(
+      noncurrentMarketableSecurities,
+      periodEnd,
+      identity.cik,
+    ),
     shortTermDebt: shortTermDebtValueForPeriod(
       balance,
       periodEnd,

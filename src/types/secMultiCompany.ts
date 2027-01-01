@@ -107,20 +107,37 @@ export interface SecMultiCompanySharesOutstandingValue {
   source: SecMultiCompanyInstantSource | null
 }
 
+export type SecMultiCompanyDcfEligibility =
+  | 'eligible'
+  | 'bank'
+  | 'insurer'
+  | 'reit'
+  | 'unknown'
+
+export interface SecMultiCompanyIndustry {
+  sicCode: string | null
+  sicDescription: string | null
+  dcfEligibility: SecMultiCompanyDcfEligibility
+}
+
 export interface SecMultiCompanyValuationInputsResponse {
   ticker: string
   cik: string
   companyName: string
   fiscalYear: number
   periodEnd: string
+  industry: SecMultiCompanyIndustry
   revenue: SecMultiCompanyValue
   operatingIncome: SecMultiCompanyValue
+  incomeBeforeTaxes: SecMultiCompanyValue
+  incomeTaxExpense: SecMultiCompanyValue
   netIncome: SecMultiCompanyValue
   operatingCashFlow: SecMultiCompanyValue
   capitalExpenditures: SecMultiCompanyValue
   depreciationAndAmortization: SecMultiCompanyValue
   cashAndCashEquivalents: SecMultiCompanyInstantValue
   shortTermInvestments: SecMultiCompanyInstantValue
+  noncurrentMarketableSecurities: SecMultiCompanyInstantValue
   shortTermDebt: SecMultiCompanyDebtValue
   longTermDebt: SecMultiCompanyDebtValue
   dilutedShares: SecMultiCompanyDilutedSharesValue

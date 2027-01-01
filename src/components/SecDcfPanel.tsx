@@ -13,15 +13,81 @@ import {
   type SecDcfFieldKey,
 } from '../data/secDcf'
 import type {
+  SecTickerDcfDefaults,
+  SecTickerDcfSource,
+} from '../lib/secTickerDcf'
+import type {
   SecAaplBalanceSheetResponse,
   SecAaplCashFlowStatementResponse,
   SecAaplIncomeStatementResponse,
 } from '../types/sec'
 
-interface SecDcfPanelProps {
-  incomeStatement: SecAaplIncomeStatementResponse
-  balanceSheet: SecAaplBalanceSheetResponse
-  cashFlow: SecAaplCashFlowStatementResponse
+type SecDcfPanelProps =
+  | {
+      kind: 'apple'
+      incomeStatement: SecAaplIncomeStatementResponse
+      balanceSheet: SecAaplBalanceSheetResponse
+      cashFlow: SecAaplCashFlowStatementResponse
+    }
+  | {
+      kind: 'dynamic'
+      defaults: SecTickerDcfDefaults
+    }
+
+interface PanelDefaults {
+  companyName: string
+  fields: SecDcfAssumptionFields
+  fiscalYear: number
+  periodEndLabel: string
+  missingItems: string[]
+  sources: Partial<
+    Record<SecDcfFieldKey, readonly SecTickerDcfSource[]>
+  >
+  isDynamic: boolean
+}
+
+function panelDefaults(props: SecDcfPanelProps): PanelDefaults {
+  if (props.kind === 'dynamic') {
+    return {
+      companyName: props.defaults.companyName,
+      fields: props.defaults.fields,
+      fiscalYear: props.defaults.fiscalYear,
+      periodEndLabel: formatSecDate(props.defaults.periodEnd),
+      missingItems: props.defaults.missingItems,
+      sources: props.defaults.sources,
+      isDynamic: true,
+    }
+  }
+
+  const defaults = buildDefaultSecDcfFields(
+    props.incomeStatement,
+    props.balanceSheet,
+    props.cashFlow,
+  )
+  const source = defaults.meta.dilutedSharesSource
+  return {
+    companyName: props.incomeStatement.companyName,
+    fields: defaults.fields,
+    fiscalYear: defaults.meta.fiscalYear,
+    periodEndLabel: defaults.meta.periodEndLabel,
+    missingItems: defaults.meta.missingItems,
+    sources: {
+      dilutedSharesMillions: source
+        ? [
+            {
+              tag: source.tag,
+              form: source.form,
+              accessionNumber: source.accessionNumber,
+              filed: source.filed,
+              filingUrl: source.filingUrl,
+              periodStart: source.period.start,
+              periodEnd: source.period.end,
+            },
+          ]
+        : [],
+    },
+    isDynamic: false,
+  }
 }
 
 interface FieldDefinition {
@@ -141,6 +207,17 @@ const FIELDS: ReadonlyArray<FieldDefinition> = [
   },
 ]
 
+const USER_ASSUMPTION_KEYS = new Set<SecDcfFieldKey>([
+  'currentSharePriceUsd',
+  'revenueGrowth',
+  'workingCapitalPercentOfRevenue',
+  'riskFreeRate',
+  'beta',
+  'equityRiskPremium',
+  'costOfDebt',
+  'terminalGrowth',
+])
+
 const millionsFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
 })
@@ -160,40 +237,28 @@ function fmtPrice(value: number): string {
   return value < 0 ? `-$${rounded}` : `$${rounded}`
 }
 
-export function SecDcfPanel({
-  incomeStatement,
-  balanceSheet,
-  cashFlow,
-}: SecDcfPanelProps) {
-  const defaults = buildDefaultSecDcfFields(
-    incomeStatement,
-    balanceSheet,
-    cashFlow,
-  )
+export function SecDcfPanel(props: SecDcfPanelProps) {
+  const defaults = panelDefaults(props)
   const [fields, setFields] = useState<SecDcfAssumptionFields>(defaults.fields)
+  const [touched, setTouched] = useState<Set<SecDcfFieldKey>>(() => new Set())
 
-  const parsed = parseSecDcfFields(fields, defaults.meta.fiscalYear)
+  const parsed = parseSecDcfFields(fields, defaults.fiscalYear)
   const calculation = parsed.valid ? calculateSecDcf(parsed.assumptions) : null
   const output = calculation?.valid ? calculation.output : null
 
   function updateField(key: SecDcfFieldKey, value: string) {
     setFields((current) => ({ ...current, [key]: value }))
+    setTouched((current) => new Set(current).add(key))
   }
 
   function renderField(definition: FieldDefinition) {
-    const error = parsed.valid ? undefined : parsed.fieldErrors[definition.key]
-    const isDilutedSharesField =
-      definition.key === 'dilutedSharesMillions'
-    const source = isDilutedSharesField
-      ? defaults.meta.dilutedSharesSource
-      : null
-    const sourceUrl = safeSecFilingUrl(source?.filingUrl)
-    const describedBy = [
-      error ? `sec-dcf-err-${definition.key}` : null,
-      isDilutedSharesField ? 'sec-dcf-diluted-shares-source' : null,
-    ]
-      .filter(Boolean)
-      .join(' ')
+    const error =
+      parsed.valid || !touched.has(definition.key)
+        ? undefined
+        : parsed.fieldErrors[definition.key]
+    const sources = defaults.sources[definition.key] ?? []
+    const hasSourceDescription = defaults.isDynamic || sources.length > 0
+    const sourceId = `sec-dcf-source-${definition.key}`
     return (
       <div key={definition.key}>
         <label
@@ -210,12 +275,20 @@ export function SecDcfPanel({
           }`}
         >
           <input
-            aria-describedby={describedBy || undefined}
+            aria-describedby={[
+              error ? `sec-dcf-err-${definition.key}` : null,
+              hasSourceDescription ? sourceId : null,
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined}
             aria-invalid={Boolean(error)}
             className="min-w-0 flex-1 rounded-l-md px-3 py-2 text-right text-sm tabular-nums outline-none"
             id={`sec-dcf-${definition.key}`}
             inputMode="decimal"
             onChange={(event) => updateField(definition.key, event.target.value)}
+            onBlur={() =>
+              setTouched((current) => new Set(current).add(definition.key))
+            }
             step={definition.step}
             type="number"
             value={fields[definition.key]}
@@ -232,35 +305,48 @@ export function SecDcfPanel({
             {error}
           </p>
         )}
-        {isDilutedSharesField && (
-          <p
-            className="mt-1 text-xs text-slate-600"
-            id="sec-dcf-diluted-shares-source"
-          >
-            {source ? (
-              <>
-                SEC weighted-average diluted shares for{' '}
-                {formatSecPeriodRange(
-                  source.period.start,
-                  source.period.end,
-                )}
-                . Source tag: <code>{source.tag}</code>;{' '}
-                {sourceUrl ? (
-                  <a
-                    className="font-medium text-emerald-800 underline"
-                    href={sourceUrl}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    Form {source.form}, filed {formatSecDate(source.filed)}
-                  </a>
-                ) : (
-                  <>Form {source.form}, filed {formatSecDate(source.filed)}</>
-                )}
-                .
-              </>
+        {hasSourceDescription && (
+          <p className="mt-1 text-xs text-slate-600" id={sourceId}>
+            {sources.length > 0 ? (
+              <span>
+                Source{sources.length > 1 ? 's' : ''}:{' '}
+                {sources.map((source, index) => {
+                  const sourceUrl = safeSecFilingUrl(source.filingUrl)
+                  const period =
+                    'periodStart' in source
+                      ? formatSecPeriodRange(
+                          source.periodStart,
+                          source.periodEnd,
+                        )
+                      : `as of ${formatSecDate(source.periodEnd)}`
+                  return (
+                    <span key={`${source.tag}-${source.accessionNumber}`}>
+                      {index > 0 ? '; ' : ''}
+                      <code>{source.tag}</code>, {period},{' '}
+                      {sourceUrl ? (
+                        <a
+                          className="font-medium text-emerald-800 underline"
+                          href={sourceUrl}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          Form {source.form}, filed {formatSecDate(source.filed)}
+                        </a>
+                      ) : (
+                        <>Form {source.form}, filed {formatSecDate(source.filed)}</>
+                      )}
+                    </span>
+                  )
+                })}
+              </span>
+            ) : USER_ASSUMPTION_KEYS.has(definition.key) ? (
+              definition.key === 'currentSharePriceUsd' ? (
+                'User input: enter a current market quote; no price feed is connected.'
+              ) : (
+                'User assumption: no value is supplied by SEC filings.'
+              )
             ) : (
-              'No SEC weighted-average diluted share fact is available for this annual period; the field is left blank.'
+              `No SEC fact is available for this input in FY${defaults.fiscalYear}; it remains blank.`
             )}
           </p>
         )}
@@ -273,28 +359,40 @@ export function SecDcfPanel({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold text-slate-900">
-            Apple DCF valuation (illustrative 5-year model)
+            {defaults.companyName} DCF valuation
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Historical baseline pre-filled from Apple’s audited{' '}
-            <strong>FY{defaults.meta.fiscalYear}</strong> Form 10-K (ended{' '}
-            {defaults.meta.periodEndLabel}). Every input is editable.
+            {defaults.isDynamic
+              ? 'SEC annual facts pre-fill reported baselines; unsourced assumptions stay blank.'
+              : 'Historical baseline pre-filled from audited Apple annual statements.'}{' '}
+            <strong>FY{defaults.fiscalYear}</strong> (period ended{' '}
+            {defaults.periodEndLabel}). Every input is editable.
           </p>
+          {defaults.isDynamic && (
+            <p className="mt-2 max-w-3xl text-xs text-slate-600">
+              WACC (weighted average cost of capital) discounts UFCF (cash
+              available to all capital providers). Terminal value estimates
+              cash flows beyond the five-year forecast.
+            </p>
+          )}
         </div>
         <button
           className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          onClick={() => setFields(defaults.fields)}
+          onClick={() => {
+            setFields(defaults.fields)
+            setTouched(new Set())
+          }}
           type="button"
         >
-          Reset to defaults
+          {defaults.isDynamic ? 'Reset to SEC baseline' : 'Reset to 10-K defaults'}
         </button>
       </div>
 
-      {defaults.meta.missingItems.length > 0 && (
+      {defaults.missingItems.length > 0 && (
         <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-          Some FY{defaults.meta.fiscalYear} baseline items were unavailable in
-          SEC EDGAR ({defaults.meta.missingItems.join(', ')}). Enter those values
-          manually below.
+          Some FY{defaults.fiscalYear} baseline items were unavailable or not
+          meaningful in SEC EDGAR ({defaults.missingItems.join(', ')}). Enter
+          those values manually below.
         </p>
       )}
 
@@ -303,22 +401,33 @@ export function SecDcfPanel({
           <h3 className="text-sm font-semibold text-amber-950">
             Market price &amp; share count inputs
           </h3>
-          <span className="rounded-md bg-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
-            Share price is a user input
+          <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
+            {defaults.isDynamic
+              ? 'No quote feed; price starts blank'
+              : 'User input — not live market data'}
           </span>
         </div>
         <p className="mt-1 text-xs text-amber-900">
-          The share price is an editable placeholder, not a live quote. Diluted
-          shares default from SEC Company Facts (source shown under the field).
-          Update the price with current market data before relying on any implied
-          valuation.
+          {defaults.isDynamic
+            ? 'The share price is intentionally blank until you enter a current quote. Only SEC weighted-average diluted shares are used; cover-page shares outstanding are not a substitute.'
+            : 'These starter values are editable placeholders, not live market quotes. Update them with current market data before relying on any implied valuation.'}
         </p>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           {FIELDS.filter((field) => field.group === 'market').map(renderField)}
         </div>
       </div>
 
-      <div className="space-y-4">
+      {defaults.isDynamic && !parsed.valid && (
+        <p
+          className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"
+          role="status"
+        >
+          Complete and verify the blank inputs to calculate a DCF. No valuation
+          is shown while required values are missing.
+        </p>
+      )}
+
+      <div className="space-y-6">
         <section>
           <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-600">
             Operating forecast assumptions

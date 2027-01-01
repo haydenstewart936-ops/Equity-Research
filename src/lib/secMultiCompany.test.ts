@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import savedMultiCompanySample from './fixtures/sec-multi-company-sample.json'
 import {
+  classifySecCompanySic,
   createCachedSecMultiCompanyClient,
+  parseSecCompanySubmissions,
   parseSecCompanyTickerDirectory,
   parseSecMultiCompanyIncomeStatement,
   searchSecCompanies,
@@ -155,6 +157,36 @@ describe('SEC multi-company parser', () => {
       ),
     ).toThrow('Company facts do not match the requested company.')
   })
+
+  it('classifies SEC SIC codes for DCF eligibility and validates submissions identity', () => {
+    expect(classifySecCompanySic('6021')).toBe('bank')
+    expect(classifySecCompanySic('6311')).toBe('insurer')
+    expect(classifySecCompanySic('6798')).toBe('reit')
+    expect(classifySecCompanySic('3571')).toBe('eligible')
+    expect(classifySecCompanySic(null)).toBe('unknown')
+    expect(classifySecCompanySic('bad')).toBe('unknown')
+
+    expect(
+      parseSecCompanySubmissions(
+        {
+          cik: '789019',
+          sic: '3571',
+          sicDescription: 'Electronic Computers',
+        },
+        '0000789019',
+      ),
+    ).toEqual({
+      cik: '0000789019',
+      sicCode: '3571',
+      sicDescription: 'Electronic Computers',
+    })
+    expect(() =>
+      parseSecCompanySubmissions(
+        { cik: '104169', sic: '5331' },
+        '0000789019',
+      ),
+    ).toThrow('SEC returned invalid company submissions.')
+  })
 })
 
 describe('SEC multi-company client', () => {
@@ -182,5 +214,40 @@ describe('SEC multi-company client', () => {
     )
     expect(fetchImpl).toHaveBeenCalledTimes(1)
     expect(sleep).not.toHaveBeenCalled()
+  })
+
+  it('loads and caches SEC company submissions metadata by CIK', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        cik: '789019',
+        sic: '3571',
+        sicDescription: 'Electronic Computers',
+      }),
+    )
+    const client = createCachedSecMultiCompanyClient({
+      fetchImpl,
+      minUpstreamIntervalMs: 0,
+    })
+
+    await expect(
+      client.loadCompanySubmissions('test agent', '0000789019'),
+    ).resolves.toEqual({
+      cik: '0000789019',
+      sicCode: '3571',
+      sicDescription: 'Electronic Computers',
+    })
+    await client.loadCompanySubmissions('test agent', '789019')
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://data.sec.gov/submissions/CIK0000789019.json',
+      expect.objectContaining({
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'test agent',
+        },
+        signal: expect.any(AbortSignal),
+      }),
+    )
   })
 })

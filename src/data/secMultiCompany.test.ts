@@ -5,9 +5,11 @@ import {
   fetchSecCompanyBalanceSheet,
   fetchSecCompanyCashFlow,
   fetchSecCompanyIncomeStatement,
+  fetchSecCompanyValuationInputs,
   isValidMultiCompanyBalanceSheetResponse,
   isValidMultiCompanyCashFlowResponse,
   isValidMultiCompanyIncomeStatementResponse,
+  isValidMultiCompanyValuationInputsResponse,
   isValidTickerSearchResponse,
   normalizeSecRouteTicker,
   searchSecCompanies,
@@ -17,6 +19,7 @@ import { secMultiCompanyStatementsSample } from '../lib/fixtures/sec-multi-compa
 import {
   parseSecMultiCompanyBalanceSheet,
   parseSecMultiCompanyCashFlow,
+  parseSecMultiCompanyValuationInputs,
 } from '../lib/secMultiCompanyStatements'
 import type { SecMultiCompanyIncomeStatementResponse } from '../types/secMultiCompany'
 
@@ -244,6 +247,45 @@ describe('multi-company balance sheet and cash flow fetchers', () => {
     await expect(
       fetchSecCompanyBalanceSheet('MSFT', { fetchImpl: invalidFetch }),
     ).rejects.toMatchObject({ kind: 'invalid-response', status: 200 })
+  })
+})
+
+describe('multi-company valuation inputs', () => {
+  const valuation = {
+    ...parseSecMultiCompanyValuationInputs(
+      secMultiCompanyStatementsSample.companyFacts.MSFT,
+      'MSFT',
+      '0000789019',
+    ),
+    industry: {
+      sicCode: '3571',
+      sicDescription: 'Electronic Computers',
+      dcfEligibility: 'eligible' as const,
+    },
+  }
+
+  it('validates SEC inputs and rejects malformed classification metadata', () => {
+    expect(isValidMultiCompanyValuationInputsResponse(valuation)).toBe(true)
+    expect(
+      isValidMultiCompanyValuationInputsResponse({
+        ...valuation,
+        industry: { ...valuation.industry, sicCode: 'bad' },
+      }),
+    ).toBe(false)
+  })
+
+  it('fetches validated valuation inputs for a normalized ticker', async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json(valuation))
+
+    await expect(
+      fetchSecCompanyValuationInputs('msft', { fetchImpl }),
+    ).resolves.toEqual(valuation)
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/sec/MSFT/valuation-inputs',
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    )
   })
 })
 

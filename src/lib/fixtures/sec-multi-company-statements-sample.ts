@@ -84,6 +84,7 @@ const sampleValues = {
     balanceSheet: {
       CashAndCashEquivalentsAtCarryingValue: [9_000_000_000, 10_500_000_000],
       ShortTermInvestments: [2_000_000_000, 2_500_000_000],
+      MarketableSecuritiesNoncurrent: [null, null],
       AccountsReceivableNetCurrent: [8_200_000_000, 8_700_000_000],
       InventoryNet: [56_000_000_000, 60_000_000_000],
       AssetsCurrent: [79_000_000_000, 83_000_000_000],
@@ -134,6 +135,11 @@ const sampleValues = {
       CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect:
         [2_000_000_000, 0],
     },
+    incomeStatement: {
+        IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest:
+          [20_000_000_000, 22_000_000_000],
+        IncomeTaxExpenseBenefit: [4_000_000_000, 5_000_000_000],
+    },
     deiShares: [8_000_000_000, 7_900_000_000],
   },
   MSFT: {
@@ -142,6 +148,7 @@ const sampleValues = {
     balanceSheet: {
       CashAndCashEquivalentsAtCarryingValue: [70_000_000_000, 80_000_000_000],
       ShortTermInvestments: [20_000_000_000, 25_000_000_000],
+      MarketableSecuritiesNoncurrent: [30_000_000_000, 35_000_000_000],
       AccountsReceivableNetCurrent: [45_000_000_000, 55_000_000_000],
       InventoryNet: [2_000_000_000, 2_000_000_000],
       AssetsCurrent: [200_000_000_000, 225_000_000_000],
@@ -192,6 +199,11 @@ const sampleValues = {
       CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect:
         [10_000_000_000, 10_000_000_000],
     },
+    incomeStatement: {
+        IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest:
+          [115_000_000_000, 125_000_000_000],
+        IncomeTaxExpenseBenefit: [15_000_000_000, 15_000_000_000],
+    },
     dilutedShares: [7_600_000_000, 7_400_000_000],
   },
 } as const
@@ -204,6 +216,7 @@ function makeCompanySnapshot(
   const usGaap = {
     ...companyFactsConcepts(companyPeriods, sample.balanceSheet, true),
     ...companyFactsConcepts(companyPeriods, sample.cashFlow),
+    ...companyFactsConcepts(companyPeriods, sample.incomeStatement),
     ...('dilutedShares' in sample
       ? companyFactsConcepts(
           companyPeriods,
