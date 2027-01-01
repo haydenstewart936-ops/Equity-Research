@@ -62,6 +62,15 @@ export interface SecFilingLink {
   metrics: string[]
 }
 
+export interface SecIncomeStatementChartPoint {
+  fiscalYear: number
+  fiscalYearLabel: string
+  periodEndLabel: string
+  revenue: number | null
+  operatingIncome: number | null
+  netIncome: number | null
+}
+
 export interface MappedSecIncomeStatement {
   ticker: 'AAPL'
   cik: '0000320193'
@@ -220,17 +229,110 @@ export function parseRetryAfterHeader(
   return null
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function isValidSecSource(source: unknown): source is SecIncomeStatementSource {
+  if (!isPlainObject(source)) return false
+  if (
+    !isNonEmptyString(source.tag) ||
+    (source.form !== '10-K' && source.form !== '10-K/A') ||
+    !isNonEmptyString(source.accessionNumber) ||
+    !isNonEmptyString(source.filed) ||
+    !isNonEmptyString(source.filingUrl) ||
+    !isPlainObject(source.period)
+  ) {
+    return false
+  }
+
+  return (
+    isNonEmptyString(source.period.start) && isNonEmptyString(source.period.end)
+  )
+}
+
+function isValidMetricValue(metric: unknown): metric is SecIncomeStatementValue {
+  if (!isPlainObject(metric)) return false
+
+  const { value, unit, source } = metric
+  if (value === null) {
+    return (
+      (unit === null || unit === 'USD') &&
+      (source === null || isValidSecSource(source))
+    )
+  }
+
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return false
+  }
+
+  if (unit !== 'USD') {
+    return false
+  }
+
+  return source === null || isValidSecSource(source)
+}
+
+function isValidYearRow(year: unknown): year is SecAnnualIncomeStatement {
+  if (!isPlainObject(year)) return false
+
+  return (
+    typeof year.fiscalYear === 'number' &&
+    Number.isInteger(year.fiscalYear) &&
+    isNonEmptyString(year.periodEnd) &&
+    formatSecDate(year.periodEnd) !== 'Unavailable' &&
+    isValidMetricValue(year.revenue) &&
+    isValidMetricValue(year.operatingIncome) &&
+    isValidMetricValue(year.netIncome)
+  )
+}
+
 function isValidIncomeStatementResponse(
   data: unknown,
 ): data is SecAaplIncomeStatementResponse {
-  if (!data || typeof data !== 'object') return false
-  const record = data as Record<string, unknown>
+  if (!isPlainObject(data)) return false
   return (
-    record.ticker === 'AAPL' &&
-    record.cik === '0000320193' &&
-    typeof record.companyName === 'string' &&
-    Array.isArray(record.years)
+    data.ticker === 'AAPL' &&
+    data.cik === '0000320193' &&
+    isNonEmptyString(data.companyName) &&
+    Array.isArray(data.years) &&
+    data.years.every(isValidYearRow)
   )
+}
+
+function scaleUsdOrNull(
+  value: number | null | undefined,
+  unit: SecDisplayUnit,
+): number | null {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return null
+  }
+
+  const divisor = unit === 'billions' ? 1_000_000_000 : 1_000_000
+  const rounded = Math.round((value / divisor) * 100) / 100
+  return rounded === 0 ? 0 : rounded
+}
+
+export function buildSecChartData(
+  response: SecAaplIncomeStatementResponse,
+  unit: SecDisplayUnit = 'billions',
+): SecIncomeStatementChartPoint[] {
+  const sortedYears = [...response.years]
+    .sort((left, right) => left.periodEnd.localeCompare(right.periodEnd))
+    .slice(-5)
+
+  return sortedYears.map((year) => ({
+    fiscalYear: year.fiscalYear,
+    fiscalYearLabel: `FY${year.fiscalYear}`,
+    periodEndLabel: formatSecDate(year.periodEnd),
+    revenue: scaleUsdOrNull(year.revenue.value, unit),
+    operatingIncome: scaleUsdOrNull(year.operatingIncome.value, unit),
+    netIncome: scaleUsdOrNull(year.netIncome.value, unit),
+  }))
 }
 
 function mapMetricCell(
@@ -285,7 +387,11 @@ export function mapSecIncomeStatement(
       const safeUrl = safeSecFilingUrl(source?.filingUrl)
       if (!source || !safeUrl) continue
 
-      const key = `${year.fiscalYear}-${source.accessionNumber}`
+      const periodLabel = formatSecPeriodRange(
+        source.period.start,
+        source.period.end,
+      )
+      const key = `${year.fiscalYear}-${source.accessionNumber}-${source.period.start}-${source.period.end}`
       const existing = filingsByKey.get(key)
       if (existing) {
         if (!existing.metrics.includes(metric.label)) {
@@ -297,7 +403,7 @@ export function mapSecIncomeStatement(
       filingsByKey.set(key, {
         key,
         fiscalYear: year.fiscalYear,
-        periodLabel: formatSecPeriodRange(source.period.start, source.period.end),
+        periodLabel,
         form: source.form,
         filed: source.filed,
         filedLabel: formatSecDate(source.filed),
@@ -317,7 +423,9 @@ export function mapSecIncomeStatement(
     filings: [...filingsByKey.values()].sort(
       (left, right) =>
         right.fiscalYear - left.fiscalYear ||
-        right.filed.localeCompare(left.filed),
+        right.filed.localeCompare(left.filed) ||
+        left.periodLabel.localeCompare(right.periodLabel) ||
+        left.accessionNumber.localeCompare(right.accessionNumber),
     ),
   }
 }

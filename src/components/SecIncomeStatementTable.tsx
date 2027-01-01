@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SecIncomeStatementChart } from './SecIncomeStatementChart'
 import {
   formatSecDate,
   formatSecPeriodRange,
@@ -158,6 +159,8 @@ export function SecIncomeStatementTable({ data }: SecIncomeStatementTableProps) 
           to view the filing index on sec.gov in a new tab.
         </p>
       </div>
+
+      <SecIncomeStatementChart data={data} unit={unit} />
 
       {mapped.filings.length > 0 && (
         <section aria-labelledby="sec-filings-heading">
