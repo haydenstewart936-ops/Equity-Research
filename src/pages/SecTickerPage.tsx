@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { ResearchNotesCard } from '../components/ResearchNotesCard'
+import { ResearchNotesDrawer } from '../components/ResearchNotesDrawer'
 import { SecDcfPanel } from '../components/SecDcfPanel'
 import { SecIncomeStatementTable } from '../components/SecIncomeStatementTable'
 import {
@@ -217,6 +217,7 @@ function toTickerLoadFailure(
 function DynamicSecCompanyView({ ticker }: { ticker: string }) {
   const [activeTab, setActiveTab] = useState<StatementTabId>('income')
   const [unit, setUnit] = useState<SecDisplayUnit>('millions')
+  const [notesOpen, setNotesOpen] = useState(false)
   const [incomeResult, setIncomeResult] =
     useState<TickerLoadResult<SecMultiCompanyIncomeStatementResponse> | null>(
       { ticker, status: 'loading' },
@@ -413,13 +414,24 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
               </p>
             </div>
             <div className="flex flex-col items-start gap-2 sm:items-end">
-              {companyData && (
-                <WatchlistButton
-                  cik={companyData.cik}
-                  companyName={companyData.companyName}
-                  ticker={ticker}
-                />
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {companyData && (
+                  <WatchlistButton
+                    cik={companyData.cik}
+                    companyName={companyData.companyName}
+                    ticker={ticker}
+                  />
+                )}
+                <button
+                  aria-expanded={notesOpen}
+                  aria-haspopup="dialog"
+                  className="rounded-md border border-rule-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-olive hover:text-olive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+                  onClick={() => setNotesOpen(true)}
+                  type="button"
+                >
+                  Notes
+                </button>
+              </div>
               <span className="rounded-md bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-900">
                 SEC EDGAR filing data
               </span>
@@ -648,9 +660,12 @@ function DynamicSecCompanyView({ ticker }: { ticker: string }) {
           </div>
         </section>
 
-        <div className="mt-4">
-          <ResearchNotesCard ticker={ticker} />
-        </div>
+        <ResearchNotesDrawer
+          companyName={companyData?.companyName}
+          onClose={() => setNotesOpen(false)}
+          open={notesOpen}
+          ticker={ticker}
+        />
       </div>
     </main>
   )

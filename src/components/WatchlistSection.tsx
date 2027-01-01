@@ -52,56 +52,74 @@ export function WatchlistSection() {
   return (
     <section
       aria-labelledby="watchlist-heading"
-      className="rounded-lg border border-rule bg-surface p-4"
+      className="rounded-lg border border-rule bg-surface p-4 shadow-sm"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-serif text-lg font-semibold text-ink" id="watchlist-heading">
           Watchlist
         </h2>
-        <p className="text-xs text-ink-muted">Stored locally in this browser</p>
+        <p className="text-xs text-ink-subtle">Stored locally</p>
       </div>
 
       {message && (
-        <p className="mt-3 text-sm text-brick" role="alert">
+        <p className="mt-3 text-xs text-brick" role="alert">
           {message}
         </p>
       )}
 
       {pending ? (
-        <p className="mt-3 text-sm text-ink-muted" role="status">
+        <p className="mt-3 text-xs text-ink-muted" role="status">
           Loading watchlist...
         </p>
       ) : message ? null : items.length === 0 ? (
-        <p className="mt-3 rounded-md border border-dashed border-rule-strong bg-surface-subtle px-3 py-4 text-sm text-ink-muted">
-          No companies saved yet. Add a company to keep it close at hand.
+        <p className="mt-3 rounded-md border border-dashed border-rule-strong bg-surface-subtle px-3 py-4 text-xs text-ink-muted">
+          No companies saved yet. Open any company and click Save to watchlist.
         </p>
       ) : (
-        <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-3 space-y-2">
           {items.map((item) => (
             <li
-              className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-rule px-3 py-2"
+              className="rounded-md border border-rule bg-canvas/50 px-3 py-2"
               key={item.ticker}
             >
-              <Link
-                className="min-w-0 flex-1 text-sm hover:text-olive-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
-                to={`/sec/${encodeURIComponent(item.ticker)}`}
-              >
-                <span className="block truncate font-medium text-ink">
-                  {item.companyName}
-                </span>
-                <span className="mt-0.5 block text-xs font-semibold text-olive">
-                  {item.ticker}
-                </span>
-              </Link>
-              <button
-                aria-label={`Remove ${item.ticker} from watchlist`}
-                className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-ink-muted hover:bg-brick-soft hover:text-brick focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={removingTicker !== null}
-                onClick={() => void handleRemove(item)}
-                type="button"
-              >
-                Remove
-              </button>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <Link
+                      className="shrink-0 text-sm font-semibold text-olive hover:text-olive-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+                      to={`/sec/${encodeURIComponent(item.ticker)}`}
+                    >
+                      {item.ticker}
+                    </Link>
+                    <span className="truncate text-xs text-ink">
+                      {item.companyName}
+                    </span>
+                  </div>
+                  {item.cik && (
+                    <p className="mt-0.5 text-[11px] tabular-nums text-ink-subtle">
+                      CIK {item.cik}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Link
+                    aria-label={`Open ${item.ticker}`}
+                    className="rounded-md border border-rule-strong bg-surface px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:border-olive hover:text-olive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive"
+                    to={`/sec/${encodeURIComponent(item.ticker)}`}
+                  >
+                    Open
+                  </Link>
+                  <button
+                    aria-label={`Remove ${item.ticker} from watchlist`}
+                    className="rounded-md px-2 py-1 text-[11px] font-medium text-ink-muted hover:bg-brick-soft hover:text-brick focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={removingTicker !== null}
+                    onClick={() => void handleRemove(item)}
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
             </li>
           ))}
         </ul>
