@@ -15,7 +15,7 @@
 
 ## Later
 
-- [ ] Load real company filings from SEC EDGAR through a server function.
+- [x] Add an AAPL-only SEC Company Facts income statement server function with saved-response tests (implementation is local; data review is pending before deployment).
 - [ ] Add stock prices and company comparisons.
 - [ ] Save research with Supabase.
 - [ ] Add AI analysis.
