@@ -1,6 +1,6 @@
-# SEC EDGAR Apple statements
+# SEC EDGAR statements
 
-The SEC endpoints currently support Apple (AAPL, CIK 0000320193). They return the five most recent annual periods from SEC Company Facts.
+The fixed `/api/aapl/*` endpoints serve Apple (AAPL, CIK 0000320193) and return its five most recent annual periods from SEC Company Facts. The dynamic `/api/sec/:ticker/*` statement routes support companies resolved through the SEC company directory; see [Multi-company SEC routes](#multi-company-sec-routes).
 
 | Endpoint | Response |
 | --- | --- |
@@ -10,17 +10,42 @@ The SEC endpoints currently support Apple (AAPL, CIK 0000320193). They return th
 
 The `/sec/AAPL` page presents income statement, balance sheet, and cash flow tabs. Its income statement view includes a chart and a key margins and growth section. The reusable `src/lib/secTickerLookup.ts` helper validates ticker input and turns SEC `company_tickers.json` entries into a zero-padded CIK and company title. The lookup helper is not yet wired into the page.
 
-Values use the SEC's native USD units. Missing facts remain `null`; they are not filled with zero. Directly reported values include their XBRL tag, filing form, accession number, filing date, and filing URL. Cash flow values include their start and end dates, and balance sheet values are point-in-time values for their period end. A derived balance sheet value has no single XBRL source tag and therefore has a `null` source.
+Values use the SEC's native USD units. Missing facts remain `null`; they are not filled with zero. Directly reported values include their XBRL tag, filing form, accession number, filing date, and filing URL. For the Apple endpoints, cash flow values include their start and end dates, and balance sheet values are point-in-time values for their period end. A derived balance sheet value has no single XBRL source tag and therefore has a `null` source.
+
+## Multi-company SEC routes
+
+The dynamic SEC routes resolve a ticker through the SEC company directory and load its Company Facts data using the shared six-hour cache, request queue, cooldown, and 15-second upstream timeout.
+
+| Endpoint | Response |
+| --- | --- |
+| `GET /api/sec/:ticker/balance-sheet` | Up to five annual balance sheets with cash, short-term investments, receivables, inventory, assets, debt, liabilities, and equity |
+| `GET /api/sec/:ticker/cash-flow` | Up to five annual cash flow statements with net income, operating/investing/financing cash flow, capital expenditures, dividends, repurchases, and net cash change |
+| `GET /api/sec/:ticker/valuation-inputs` | The latest annual period's income, cash flow, balance sheet, and share-count inputs for a DCF model |
+
+These endpoints keep the existing `/api/aapl/*`, `/api/sec/search`, and `/api/sec/:ticker/income-statement` response contracts unchanged. Balance sheet values use `SecMultiCompanyInstantSource`, which reports the period end but deliberately has no `periodStart`. Duration statement values include both period start and end. All amounts use USD, and each value keeps its direct SEC fact source.
+
+### Company Facts selection rules
+
+- Balance sheet fields use USD instant facts from 10-K or 10-K/A filings (facts with no `start`). Cash flow and income statement fields use USD duration facts spanning 330–400 days.
+- The five most recent distinct period ends determine each statement's year list. `fiscalYear` is the calendar year in `periodEnd`, not the SEC `fy` field.
+- When facts for the same tag and period are restated, the newest `filed` date wins. Filing accession number breaks a same-day tie, followed by the preferred-tag order. This lets a later 10-K/A using an alternate tag replace an older fact.
+- Tag fallbacks are used when a preferred tag is absent. Examples include `ShortTermInvestments` before `MarketableSecuritiesCurrent`, `LongTermDebtNoncurrent` before `LongTermDebt`, and `NetIncomeLoss` before `NetIncomeLossAvailableToCommonStockholdersBasic`. `ProfitLoss` is not used as net income.
+- Cash flow outflows are returned as negative values. `PaymentsToAcquirePropertyPlantAndEquipment`, `PaymentsOfDividends`, and `PaymentsForRepurchaseOfCommonStock` are multiplied by -1; a resulting negative zero is returned as `0`.
+- A missing fact remains `{ value: null, unit: null, source: null }`. The parser does not infer a missing balance sheet or cash flow fact from zero.
+- Valuation inputs combine the latest annual period's revenue, operating income, net income, operating cash flow, capital expenditures, depreciation and amortization, cash, short-term investments, and debt. Free cash flow can be calculated as operating cash flow plus the negative capital expenditures value.
+- `dilutedShares` uses the annual `WeightedAverageNumberOfDilutedSharesOutstanding` fact when available, otherwise `dei:EntityCommonStockSharesOutstanding`. The returned source tag distinguishes the fallback; DEI shares are point-in-time common shares, not a diluted weighted average.
+
+The saved MSFT/WMT statements fixture used by parser and route tests is deterministic sample data, not a filing-checked source and not returned by the live endpoints.
 
 ## Local use
 
 1. Add your SEC-compliant contact string as `SEC_USER_AGENT` in the ignored `.env.local` file. Do not place its value in tracked files or logs.
 2. Run `vercel dev` from the project directory.
-3. Request one of the GET endpoints listed above.
+3. Request one of the GET endpoints listed above. For example, try `/api/sec/MSFT/balance-sheet`, `/api/sec/WMT/cash-flow`, or `/api/sec/MSFT/valuation-inputs`.
 
 For a deployed Vercel project, configure `SEC_USER_AGENT` as a server environment variable in the Vercel project settings. It is read by the function at request time and is not included in its JSON response.
 
-## Selection rules
+## Apple-specific selection rules
 
 - Only USD facts from Forms 10-K and 10-K/A are considered.
 - Income statement and cash flow facts are duration facts. Their `start` and `end` dates must span 330 to 400 days, which includes Apple's 52- and 53-week fiscal years and excludes quarterly and year-to-date facts.
@@ -42,9 +67,9 @@ That residual is $11,093 million for FY 2025 and $20,278 million for FY 2026. A 
 
 ## Caching and SEC access
 
-Each endpoint uses the same request pattern: Vercel's CDN caches a successful response for one day and can serve stale data while revalidating. A warm function instance caches parsed statements for six hours and deduplicates concurrent requests. Upstream requests from that instance are spaced by at least one second. A 429 response honors `Retry-After`, fails fast during cooldown, and is not cached.
+Each endpoint uses the same request pattern: Vercel's CDN caches a successful response for one day and can serve stale data while revalidating. A warm function instance caches parsed statements for six hours and deduplicates concurrent requests. Upstream requests from that instance are spaced by at least one second. A 429 response honors `Retry-After`, fails fast during cooldown, and is not cached. Apple functions request its fixed CIK; dynamic company functions resolve a ticker and then request the corresponding CIK's Company Facts.
 
-The in-memory limiter is per function instance. Without shared storage, a hard global rate cap across simultaneous cold instances is not guaranteed. Each function makes one Company Facts request for the fixed AAPL CIK and relies on the CDN cache for normal repeat traffic.
+The in-memory limiter is per function instance. Without shared storage, a hard global rate cap across simultaneous cold instances is not guaranteed. Dynamic company functions make one Company Facts request for the resolved CIK and rely on the CDN cache for normal repeat traffic.
 
 ## Offline test data and filing checks
 

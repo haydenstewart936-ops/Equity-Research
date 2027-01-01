@@ -1,0 +1,290 @@
+import { describe, expect, it } from 'vitest'
+import { secMultiCompanyStatementsSample } from './fixtures/sec-multi-company-statements-sample'
+import {
+  parseSecMultiCompanyBalanceSheet,
+  parseSecMultiCompanyCashFlow,
+  parseSecMultiCompanyValuationInputs,
+} from './secMultiCompanyStatements'
+import type { SecMultiCompanyFactsSnapshot } from '../types/secMultiCompany'
+
+const snapshots =
+  secMultiCompanyStatementsSample.companyFacts as Record<
+    string,
+    SecMultiCompanyFactsSnapshot
+  >
+
+describe('multi-company SEC statement parsers', () => {
+  it('uses instant annual facts for balance sheet periods without a period start', () => {
+    const changed = structuredClone(snapshots.MSFT)
+    const assets = changed.facts['us-gaap']?.Assets?.units?.USD
+    const assets2026 = assets?.find((fact) => fact.end === '2026-06-30')
+    if (!assets || !assets2026) throw new Error('MSFT asset fixture missing.')
+
+    assets.push({
+      ...assets2026,
+      start: '2026-04-01',
+      val: 999_000_000_000,
+      filed: '2026-08-01',
+    })
+
+    const balance = parseSecMultiCompanyBalanceSheet(
+      changed,
+      'MSFT',
+      '0000789019',
+    )
+    const latest = balance.years.at(-1)
+
+    expect(balance.years).toHaveLength(2)
+    expect(latest).toMatchObject({
+      fiscalYear: 2026,
+      periodEnd: '2026-06-30',
+      totalAssets: {
+        value: 600_000_000_000,
+        unit: 'USD',
+        source: { tag: 'Assets', periodEnd: '2026-06-30' },
+      },
+    })
+    expect(latest?.totalAssets.source).not.toHaveProperty('periodStart')
+  })
+
+  it('uses only 330–400 day duration facts for cash flow', () => {
+    const changed = structuredClone(snapshots.WMT)
+    const operatingCash =
+      changed.facts['us-gaap']
+        ?.NetCashProvidedByUsedInOperatingActivities?.units?.USD
+    const operatingCash2026 = operatingCash?.find(
+      (fact) => fact.end === '2026-01-31',
+    )
+    if (!operatingCash || !operatingCash2026) {
+      throw new Error('WMT operating cash flow fixture missing.')
+    }
+
+    operatingCash.push({
+      ...operatingCash2026,
+      start: '2025-11-01',
+      val: 999_000_000_000,
+      filed: '2026-08-01',
+    })
+
+    const cashFlow = parseSecMultiCompanyCashFlow(
+      changed,
+      'WMT',
+      '0000104169',
+    )
+    expect(cashFlow.years.at(-1)?.operatingCashFlow.value).toBe(
+      35_000_000_000,
+    )
+  })
+
+  it('returns cash outflows as negative values and normalizes negative zero', () => {
+    const changed = structuredClone(snapshots.WMT)
+    const capex =
+      changed.facts['us-gaap']
+        ?.PaymentsToAcquirePropertyPlantAndEquipment?.units?.USD
+    const capex2026 = capex?.find((fact) => fact.end === '2026-01-31')
+    if (!capex2026) throw new Error('WMT capital expenditure fixture missing.')
+    capex2026.val = 0
+
+    const cashFlow = parseSecMultiCompanyCashFlow(
+      changed,
+      'WMT',
+      '0000104169',
+    )
+    const latest = cashFlow.years.at(-1)
+
+    expect(latest?.capitalExpenditures.value).toBe(0)
+    expect(Object.is(latest?.capitalExpenditures.value, -0)).toBe(false)
+    expect(latest?.dividendsPaid.value).toBe(-7_000_000_000)
+    expect(latest?.shareRepurchases.value).toBe(-3_000_000_000)
+    expect(latest?.netIncome.value).toBe(17_000_000_000)
+  })
+
+  it('lets a newer 10-K/A using alternate tags restate annual values', () => {
+    const changed = structuredClone(snapshots.MSFT)
+    const debtFact = changed.facts['us-gaap']?.LongTermDebtNoncurrent?.units?.USD?.find(
+      (fact) => fact.end === '2026-06-30',
+    )
+    if (!debtFact) throw new Error('MSFT long-term debt fixture missing.')
+
+    changed.facts['us-gaap']!.LongTermDebt = {
+      units: {
+        USD: [
+          {
+            ...debtFact,
+            val: 54_000_000_000,
+            accn: '0000789019-26-999991',
+            form: '10-K/A',
+            filed: '2026-08-01',
+          },
+        ],
+      },
+    }
+    changed.facts['us-gaap']!.NetIncomeLossAvailableToCommonStockholdersBasic =
+      {
+        units: {
+          USD: [
+            {
+              ...debtFact,
+              start: '2025-07-01',
+              val: 111_000_000_000,
+              accn: '0000789019-26-999992',
+              form: '10-K/A',
+              filed: '2026-08-02',
+            },
+          ],
+        },
+      }
+
+    const balance = parseSecMultiCompanyBalanceSheet(
+      changed,
+      'MSFT',
+      '0000789019',
+    )
+    const cashFlow = parseSecMultiCompanyCashFlow(
+      changed,
+      'MSFT',
+      '0000789019',
+    )
+    const balance2026 = balance.years.at(-1)
+    const cashFlow2026 = cashFlow.years.at(-1)
+
+    expect(balance2026?.longTermDebt).toMatchObject({
+      value: 54_000_000_000,
+      source: {
+        tag: 'LongTermDebt',
+        form: '10-K/A',
+        filed: '2026-08-01',
+      },
+    })
+    expect(cashFlow2026?.netIncome).toMatchObject({
+      value: 111_000_000_000,
+      source: {
+        tag: 'NetIncomeLossAvailableToCommonStockholdersBasic',
+        form: '10-K/A',
+        filed: '2026-08-02',
+      },
+    })
+  })
+
+  it('keeps absent facts null and returns no more than five recent years', () => {
+    const changed = structuredClone(snapshots.WMT)
+    delete changed.facts['us-gaap']?.IntangibleAssetsNetExcludingGoodwill
+    delete changed.facts['us-gaap']?.ShareBasedCompensation
+    const assets =
+      changed.facts['us-gaap']?.Assets?.units?.USD
+    if (!assets) throw new Error('WMT assets fixture missing.')
+
+    for (let year = 2021; year <= 2024; year += 1) {
+      assets.push({
+        end: `${year}-01-31`,
+        val: year * 1_000_000,
+        accn: `0000104169-${year}-000001`,
+        form: '10-K',
+        filed: `${year}-03-14`,
+      })
+    }
+
+    const balance = parseSecMultiCompanyBalanceSheet(
+      changed,
+      'WMT',
+      '0000104169',
+    )
+    const cashFlow = parseSecMultiCompanyCashFlow(
+      changed,
+      'WMT',
+      '0000104169',
+    )
+
+    expect(balance.years).toHaveLength(5)
+    expect(balance.years[0]?.periodEnd).toBe('2022-01-31')
+    expect(balance.years.at(-1)?.intangibleAssets).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
+    expect(cashFlow.years.at(-1)?.shareBasedCompensation).toEqual({
+      value: null,
+      unit: null,
+      source: null,
+    })
+  })
+
+  it('preserves balance sheet and cash flow reconciliations for both companies', () => {
+    for (const [ticker, cik] of [
+      ['WMT', '0000104169'],
+      ['MSFT', '0000789019'],
+    ] as const) {
+      const snapshot = snapshots[ticker]
+      const balance = parseSecMultiCompanyBalanceSheet(snapshot, ticker, cik)
+      const cashFlow = parseSecMultiCompanyCashFlow(snapshot, ticker, cik)
+
+      for (const year of balance.years) {
+        expect(year.totalAssets.value).toBe(
+          (year.totalLiabilities.value ?? 0) +
+            (year.totalShareholdersEquity.value ?? 0),
+        )
+      }
+      const expectedFreeCashFlow = ticker === 'WMT'
+        ? [19_000_000_000, 20_000_000_000]
+        : [95_000_000_000, 110_000_000_000]
+      for (const [index, year] of cashFlow.years.entries()) {
+        expect(
+          year.operatingCashFlow.value! + year.capitalExpenditures.value!,
+        ).toBe(expectedFreeCashFlow[index])
+        expect(
+          year.operatingCashFlow.value! +
+            year.investingCashFlow.value! +
+            year.financingCashFlow.value!,
+        ).toBe(year.netChangeInCash.value)
+      }
+    }
+  })
+
+  it('returns a latest-period DCF snapshot with share units and an explicit source', () => {
+    const changedMicrosoft = structuredClone(snapshots.MSFT)
+    changedMicrosoft.facts.dei = {
+      EntityCommonStockSharesOutstanding: {
+        units: {
+          shares: [
+            {
+              end: '2026-06-30',
+              val: 7_500_000_000,
+              accn: '0000789019-26-999993',
+              form: '10-K/A',
+              filed: '2026-08-03',
+            },
+          ],
+        },
+      },
+    }
+    const microsoft = parseSecMultiCompanyValuationInputs(
+      changedMicrosoft,
+      'MSFT',
+      '0000789019',
+    )
+    const walmart = parseSecMultiCompanyValuationInputs(
+      snapshots.WMT,
+      'WMT',
+      '0000104169',
+    )
+
+    expect(microsoft).toMatchObject({
+      fiscalYear: 2026,
+      periodEnd: '2026-06-30',
+      revenue: { value: 300_000_000_000, unit: 'USD' },
+      operatingCashFlow: { value: 140_000_000_000, unit: 'USD' },
+      capitalExpenditures: { value: -30_000_000_000, unit: 'USD' },
+      dilutedShares: {
+        value: 7_400_000_000,
+        unit: 'shares',
+        source: { tag: 'WeightedAverageNumberOfDilutedSharesOutstanding' },
+      },
+    })
+    expect(walmart?.dilutedShares).toMatchObject({
+      value: 7_900_000_000,
+      unit: 'shares',
+      source: { tag: 'dei:EntityCommonStockSharesOutstanding' },
+    })
+    expect(walmart?.dilutedShares.source).not.toHaveProperty('periodStart')
+  })
+})
